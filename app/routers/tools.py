@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from app.mcp_client import MCPClientManager, get_mcp_client
 from app.auth import verify_api_key
-from fastmcp.exceptions import MCPError
 
 logger = logging.getLogger(__name__)
 
@@ -60,12 +59,6 @@ async def list_tools(
             "count": len(tools),
             "tools": tools
         }
-    except MCPError as e:
-        logger.error(f"Failed to list tools: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to list tools: {str(e)}"
-        )
     except Exception as e:
         logger.error(f"Unexpected error listing tools: {e}")
         raise HTTPException(
@@ -104,18 +97,6 @@ async def call_tool(
             result=result
         )
         
-    except MCPError as e:
-        logger.error(f"Tool call failed: {e}")
-        # Check if it's a "tool not found" error
-        if "not found" in str(e).lower():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Tool '{request.tool_name}' not found"
-            )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Tool call failed: {str(e)}"
-        )
     except Exception as e:
         logger.error(f"Unexpected error calling tool: {e}")
         raise HTTPException(

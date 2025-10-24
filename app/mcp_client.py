@@ -5,7 +5,6 @@ import logging
 from typing import Any, Dict, List, Optional
 from contextlib import asynccontextmanager
 from fastmcp import Client
-from fastmcp.exceptions import MCPError
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -112,7 +111,7 @@ class MCPClientManager:
                 }
                 for tool in tools
             ]
-        except MCPError as e:
+        except Exception as e:
             logger.error(f"Failed to list tools: {e}")
             raise
     
@@ -147,7 +146,7 @@ class MCPClientManager:
             # Fallback: return the whole result
             return {"result": str(result)}
             
-        except MCPError as e:
+        except Exception as e:
             logger.error(f"Tool call failed: {e}")
             raise
     
@@ -173,7 +172,7 @@ class MCPClientManager:
                 }
                 for resource in resources
             ]
-        except MCPError as e:
+        except Exception as e:
             logger.error(f"Failed to list resources: {e}")
             raise
     
