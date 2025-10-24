@@ -1,0 +1,34 @@
+name: GitHub Actions Lint
+
+on:
+  # Currently embedded into make lint as a pre-commit check
+  workflow_dispatch:
+
+concurrency:
+  # One lane per PR or branch. New runs cancel older ones in that lane.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: GitHub Actions Lint
+    runs-on:
+      - codebuild-arda-credit-${{ github.run_id }}-${{ github.run_attempt }}
+      - image=ubuntu-7.0
+      - instance-size=small
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Install Python dependencies
+        run: |
+          # Install pipx for pyflakes installation
+          python3 -m pip install --user pipx
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: actionlint
+        id: actionlint
+        uses: raven-actions/actionlint@v2
+        with:
+          flags: "-config-file .actionlint.yaml -ignore SC2086"
