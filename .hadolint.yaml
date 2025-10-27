@@ -1,0 +1,29 @@
+# Hadolint configuration for Dockerfile linting
+# See https://github.com/hadolint/hadolint for more information
+
+# Ignore specific rules
+ignored:
+  # DL3008: Pin versions in apt-get install - we're using slim image with minimal packages
+  - DL3008
+  # DL3009: Delete apt cache - not applicable as we don't install apt packages
+  - DL3009
+  # DL3013: Pin versions in pip - handled by requirements.txt
+  - DL3013
+
+# Trusted registries for base images
+trustedRegistries:
+  - docker.io
+  - ghcr.io
+
+# Failure threshold (error, warning, info, style, ignore, none)
+failure-threshold: warning
+
+# Format output (tty, json, checkstyle, codeclimate, gitlab_codeclimate, gnu, codacy, sonarqube, sarif)
+format: tty
+
+# Override rule severity levels if needed
+# override:
+#   error: []
+#   warning: []
+#   info: []
+#   style: []
