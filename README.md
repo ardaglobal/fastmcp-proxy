@@ -405,25 +405,38 @@ API_KEYS="prod-key-abc123xyz,partner-key-def456uvw"
 
 ### Build Image
 
+The Docker image is configuration-agnostic - `servers.yaml` is **not** built into the image. This makes the image portable and reusable across different environments.
+
 ```bash
 docker build -t mcp-proxy-server .
 ```
 
 ### Run Container
 
+**Important:** You must mount `servers.yaml` at runtime via volume mount:
+
 ```bash
 docker run -d \
   --name mcp-proxy \
   -p 8000:8000 \
   -v $(pwd)/servers.yaml:/app/servers.yaml \
-  -e API_KEYS="your-secure-api-key" \
-  -e CORS_ORIGINS="http://localhost:8000" \
+  -e AUTH_ENABLED=true \
+  -e API_KEYS='["your-secure-api-key"]' \
+  -e CORS_ORIGINS='["http://localhost:8000"]' \
   mcp-proxy-server
 ```
 
+**Note:** The container will fail to start if `servers.yaml` is not provided.
+
 ### Docker Compose
 
-The included `docker-compose.yml` uses environment variable substitution with sensible defaults. You can override any setting by setting environment variables on your host.
+The included `docker-compose.yml` automatically mounts `servers.yaml` and uses environment variable substitution with sensible defaults.
+
+**Benefits of Runtime Configuration:**
+- ✅ **One image, multiple configs** - Use the same Docker image for dev/staging/prod
+- ✅ **No rebuild needed** - Update servers without rebuilding the image
+- ✅ **Configuration as code** - Keep `servers.yaml` in version control separate from the image
+- ✅ **Easier CI/CD** - Build once, deploy everywhere with different configs
 
 **Option 1: Use defaults (for development)**
 ```bash

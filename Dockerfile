@@ -22,8 +22,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY app/ ./app/
 
-# Copy server configuration
-COPY servers.yaml .
+# Note: servers.yaml is NOT copied into the image
+# It must be provided at runtime via volume mount or SERVERS_CONFIG_PATH
+# This makes the image portable across different configurations
 
 # Expose port
 EXPOSE 8000
