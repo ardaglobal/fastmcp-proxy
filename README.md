@@ -219,7 +219,7 @@ docker run -d \
   -p 8000:8000 \
   -e MCP_SERVER_URL="https://arda-insights.fastmcp.app/mcp" \
   -e API_KEYS="your-secure-api-key" \
-  -e CORS_ORIGINS="https://yourdomain.com" \
+  -e CORS_ORIGINS="http://localhost:8000" \
   mcp-proxy-server
 ```
 
