@@ -6,12 +6,14 @@ services:
     container_name: mcp-proxy-server
     ports:
       - "8000:8000"
+    volumes:
+      # Mount servers.yaml for easy configuration updates without rebuilding
+      - ./servers.yaml:/app/servers.yaml:ro
     environment:
       - APP_NAME=MCP Proxy Server
       - APP_VERSION=0.1.0
       - DEBUG=false
-      - MCP_SERVER_URL=https://arda-insights.fastmcp.app/mcp
-      - MCP_TIMEOUT=30.0
+      - AUTH_ENABLED=false  # Set to false to disable API key auth for development
       - API_KEYS=["dev-key-123","prod-key-456"]
       - CORS_ORIGINS=["http://localhost:3000","http://localhost:5173"]
       - LOG_LEVEL=INFO

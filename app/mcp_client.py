@@ -5,16 +5,16 @@ import logging
 from typing import Any, Dict, List, Optional
 from contextlib import asynccontextmanager
 from fastmcp import Client
-from app.config import settings
+from app.config import settings, servers_config, ServerConfig
 
 logger = logging.getLogger(__name__)
 
 
 class MCPClientManager:
     """
-    Singleton manager for FastMCP client connections.
+    Singleton manager for multiple FastMCP client connections.
     
-    Handles connection lifecycle, reconnection, and error handling.
+    Handles connection lifecycle, reconnection, and error handling for multiple MCP servers.
     """
     
     _instance: Optional["MCPClientManager"] = None
@@ -22,9 +22,15 @@ class MCPClientManager:
     
     def __init__(self):
         """Initialize the MCP client manager."""
-        self.client: Optional[Client] = None
-        self._connected: bool = False
-        self._connection_lock = asyncio.Lock()
+        self.clients: Dict[str, Optional[Client]] = {}
+        self._connected: Dict[str, bool] = {}
+        self._connection_locks: Dict[str, asyncio.Lock] = {}
+        
+        # Initialize connection tracking for all configured servers
+        for server in servers_config.servers:
+            self.clients[server.name] = None
+            self._connected[server.name] = False
+            self._connection_locks[server.name] = asyncio.Lock()
         
     @classmethod
     async def get_instance(cls) -> "MCPClientManager":
@@ -35,74 +41,193 @@ class MCPClientManager:
                     cls._instance = cls()
         return cls._instance
     
-    async def connect(self) -> None:
-        """Establish connection to MCP server."""
-        async with self._connection_lock:
-            if self._connected and self.client:
+    def _get_server_config(self, server_name: Optional[str] = None) -> ServerConfig:
+        """
+        Get server configuration by name or return default.
+        
+        Args:
+            server_name: Name of the server, or None for default
+            
+        Returns:
+            ServerConfig for the requested or default server
+            
+        Raises:
+            ValueError: If server doesn't exist or is disabled
+        """
+        if server_name is None:
+            server_name = servers_config.default_server
+        
+        server = servers_config.get_server(server_name)
+        if not server:
+            raise ValueError(f"Server '{server_name}' not found in configuration")
+        
+        if not server.enabled:
+            raise ValueError(f"Server '{server_name}' is disabled")
+        
+        return server
+    
+    async def connect(self, server_name: Optional[str] = None) -> None:
+        """
+        Establish connection to MCP server(s).
+        
+        Args:
+            server_name: Specific server to connect to, or None to connect all enabled servers
+        """
+        if server_name:
+            # Connect to specific server
+            await self._connect_server(server_name)
+        else:
+            # Connect to all enabled servers
+            for server in servers_config.get_enabled_servers():
+                try:
+                    await self._connect_server(server.name)
+                except Exception as e:
+                    logger.error(f"Failed to connect to server '{server.name}': {e}")
+    
+    async def _connect_server(self, server_name: str) -> None:
+        """
+        Connect to a specific server.
+        
+        Args:
+            server_name: Name of the server to connect to
+        """
+        server = self._get_server_config(server_name)
+        
+        async with self._connection_locks[server_name]:
+            if self._connected.get(server_name) and self.clients.get(server_name):
                 return
             
             try:
-                logger.info(f"Connecting to MCP server at {settings.mcp_server_url}")
-                self.client = Client(
-                    settings.mcp_server_url,
-                    timeout=settings.mcp_timeout
+                logger.info(f"Connecting to MCP server '{server_name}' at {server.url}")
+                self.clients[server_name] = Client(
+                    server.url,
+                    timeout=server.timeout
                 )
-                await self.client.__aenter__()
-                self._connected = True
-                logger.info("Successfully connected to MCP server")
+                await self.clients[server_name].__aenter__()
+                self._connected[server_name] = True
+                logger.info(f"Successfully connected to MCP server '{server_name}'")
             except Exception as e:
-                logger.error(f"Failed to connect to MCP server: {e}")
-                self._connected = False
+                logger.error(f"Failed to connect to MCP server '{server_name}': {e}")
+                self._connected[server_name] = False
                 raise
     
-    async def disconnect(self) -> None:
-        """Disconnect from MCP server."""
-        async with self._connection_lock:
-            if self.client and self._connected:
+    async def disconnect(self, server_name: Optional[str] = None) -> None:
+        """
+        Disconnect from MCP server(s).
+        
+        Args:
+            server_name: Specific server to disconnect from, or None to disconnect all
+        """
+        if server_name:
+            # Disconnect from specific server
+            await self._disconnect_server(server_name)
+        else:
+            # Disconnect from all connected servers
+            for name in list(self.clients.keys()):
+                if self._connected.get(name):
+                    try:
+                        await self._disconnect_server(name)
+                    except Exception as e:
+                        logger.error(f"Error disconnecting from '{name}': {e}")
+    
+    async def _disconnect_server(self, server_name: str) -> None:
+        """
+        Disconnect from a specific server.
+        
+        Args:
+            server_name: Name of the server to disconnect from
+        """
+        if server_name not in self._connection_locks:
+            return
+            
+        async with self._connection_locks[server_name]:
+            if self.clients.get(server_name) and self._connected.get(server_name):
                 try:
-                    await self.client.__aexit__(None, None, None)
-                    logger.info("Disconnected from MCP server")
+                    await self.clients[server_name].__aexit__(None, None, None)
+                    logger.info(f"Disconnected from MCP server '{server_name}'")
                 except Exception as e:
-                    logger.error(f"Error during disconnect: {e}")
+                    logger.error(f"Error during disconnect from '{server_name}': {e}")
                 finally:
-                    self._connected = False
-                    self.client = None
+                    self._connected[server_name] = False
+                    self.clients[server_name] = None
     
-    async def ensure_connected(self) -> None:
-        """Ensure client is connected, reconnect if necessary."""
-        if not self._connected or not self.client:
-            await self.connect()
+    async def ensure_connected(self, server_name: Optional[str] = None) -> None:
+        """
+        Ensure client is connected, reconnect if necessary.
+        
+        Args:
+            server_name: Server to ensure connection for (uses default if None)
+        """
+        if server_name is None:
+            server_name = servers_config.default_server
+            
+        if not self._connected.get(server_name) or not self.clients.get(server_name):
+            await self._connect_server(server_name)
     
-    async def ping(self) -> bool:
+    def get_client(self, server_name: Optional[str] = None) -> Client:
+        """
+        Get the client for a specific server.
+        
+        Args:
+            server_name: Name of the server (uses default if None)
+            
+        Returns:
+            Client instance for the server
+            
+        Raises:
+            RuntimeError: If client is not connected
+        """
+        if server_name is None:
+            server_name = servers_config.default_server
+        
+        client = self.clients.get(server_name)
+        if not client or not self._connected.get(server_name):
+            raise RuntimeError(f"MCP client for '{server_name}' not connected")
+        
+        return client
+    
+    async def ping(self, server_name: Optional[str] = None) -> bool:
         """
         Ping the MCP server to check connectivity.
+        
+        Args:
+            server_name: Server to ping (uses default if None)
         
         Returns:
             True if server is reachable, False otherwise
         """
         try:
-            await self.ensure_connected()
-            if self.client:
-                await self.client.ping()
-                return True
+            if server_name is None:
+                server_name = servers_config.default_server
+                
+            await self.ensure_connected(server_name)
+            client = self.get_client(server_name)
+            await client.ping()
+            return True
         except Exception as e:
-            logger.error(f"Ping failed: {e}")
-            self._connected = False
+            logger.error(f"Ping failed for '{server_name}': {e}")
+            if server_name in self._connected:
+                self._connected[server_name] = False
         return False
     
-    async def list_tools(self) -> List[Dict[str, Any]]:
+    async def list_tools(self, server_name: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         List all available tools from MCP server.
+        
+        Args:
+            server_name: Server to list tools from (uses default if None)
         
         Returns:
             List of tool definitions
         """
-        await self.ensure_connected()
-        if not self.client:
-            raise RuntimeError("MCP client not connected")
+        if server_name is None:
+            server_name = servers_config.default_server
+            
+        await self.ensure_connected(server_name)
+        client = self.get_client(server_name)
         
         try:
-            tools = await self.client.list_tools()
+            tools = await client.list_tools()
             return [
                 {
                     "name": tool.name,
@@ -112,27 +237,30 @@ class MCPClientManager:
                 for tool in tools
             ]
         except Exception as e:
-            logger.error(f"Failed to list tools: {e}")
+            logger.error(f"Failed to list tools from '{server_name}': {e}")
             raise
     
-    async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
+    async def call_tool(self, tool_name: str, arguments: Dict[str, Any], server_name: Optional[str] = None) -> Any:
         """
         Call a tool on the MCP server.
         
         Args:
             tool_name: Name of the tool to call
             arguments: Tool arguments
+            server_name: Server to call tool on (uses default if None)
             
         Returns:
             Tool execution result
         """
-        await self.ensure_connected()
-        if not self.client:
-            raise RuntimeError("MCP client not connected")
+        if server_name is None:
+            server_name = servers_config.default_server
+            
+        await self.ensure_connected(server_name)
+        client = self.get_client(server_name)
         
         try:
-            logger.info(f"Calling tool: {tool_name} with arguments: {arguments}")
-            result = await self.client.call_tool(tool_name, arguments)
+            logger.info(f"Calling tool '{tool_name}' on server '{server_name}' with arguments: {arguments}")
+            result = await client.call_tool(tool_name, arguments)
             
             # Extract the actual data from the result
             if hasattr(result, 'content') and result.content:
@@ -147,22 +275,27 @@ class MCPClientManager:
             return {"result": str(result)}
             
         except Exception as e:
-            logger.error(f"Tool call failed: {e}")
+            logger.error(f"Tool call failed on '{server_name}': {e}")
             raise
     
-    async def list_resources(self) -> List[Dict[str, Any]]:
+    async def list_resources(self, server_name: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         List all available resources from MCP server.
+        
+        Args:
+            server_name: Server to list resources from (uses default if None)
         
         Returns:
             List of resource definitions
         """
-        await self.ensure_connected()
-        if not self.client:
-            raise RuntimeError("MCP client not connected")
+        if server_name is None:
+            server_name = servers_config.default_server
+            
+        await self.ensure_connected(server_name)
+        client = self.get_client(server_name)
         
         try:
-            resources = await self.client.list_resources()
+            resources = await client.list_resources()
             return [
                 {
                     "uri": resource.uri,
@@ -173,13 +306,40 @@ class MCPClientManager:
                 for resource in resources
             ]
         except Exception as e:
-            logger.error(f"Failed to list resources: {e}")
+            logger.error(f"Failed to list resources from '{server_name}': {e}")
             raise
     
-    @property
-    def is_connected(self) -> bool:
-        """Check if client is currently connected."""
-        return self._connected
+    def is_connected(self, server_name: Optional[str] = None) -> bool:
+        """
+        Check if a server is currently connected.
+        
+        Args:
+            server_name: Server to check (uses default if None)
+        
+        Returns:
+            True if connected, False otherwise
+        """
+        if server_name is None:
+            server_name = servers_config.default_server
+        return self._connected.get(server_name, False)
+    
+    def get_all_server_statuses(self) -> Dict[str, Dict[str, Any]]:
+        """
+        Get connection status for all configured servers.
+        
+        Returns:
+            Dictionary mapping server names to their status info
+        """
+        statuses = {}
+        for server in servers_config.servers:
+            statuses[server.name] = {
+                "url": server.url,
+                "type": server.type,
+                "description": server.description,
+                "enabled": server.enabled,
+                "connected": self._connected.get(server.name, False)
+            }
+        return statuses
 
 
 # Dependency for FastAPI routes

@@ -1,12 +1,12 @@
 # MCP Proxy Server
 
-API Gateway for the Arda Insights FastMCP Server, providing REST endpoints for frontend applications and external services.
+Multi-server API Gateway for FastMCP Servers, providing REST endpoints for frontend applications and external services to interact with multiple MCP servers.
 
 ## Architecture
 
 ```
-Frontend Chatbot → REST API (Proxy Server) → FastMCP Python Client → arda-insights MCP Server
-                    [API Key Auth]           [HTTP Transport]      [https://arda-insights.fastmcp.app/mcp]
+Frontend Chatbot → REST API (Proxy Server) → FastMCP Python Client → Multiple MCP Servers
+                    [API Key Auth]           [HTTP Transport]         [Configurable via YAML]
 ```
 
 ## Features
@@ -14,8 +14,11 @@ Frontend Chatbot → REST API (Proxy Server) → FastMCP Python Client → arda-
 - 🚀 **FastAPI** - Modern, async web framework with auto-generated OpenAPI docs
 - 🔐 **API Key Authentication** - Secure access control via `X-API-Key` header
 - 🔌 **FastMCP Client** - Direct integration with FastMCP Python Client
+- 🌐 **Multi-Server Support** - Connect to multiple MCP servers simultaneously
+- ⚙️ **YAML Configuration** - Easy server management via `servers.yaml`
+- 🎯 **Flexible Routing** - Choose server per request or use default
 - 🌐 **CORS Support** - Configured for frontend applications
-- 📊 **Health Checks** - Monitor proxy and MCP server connectivity
+- 📊 **Health Checks** - Monitor proxy and all MCP server connectivity
 - 🐳 **Docker Ready** - Containerized deployment
 - 📝 **Full MCP Protocol** - Support for tools, resources, and prompts
 
@@ -82,8 +85,59 @@ curl http://localhost:8000/health
 #### `GET /health/mcp`
 Detailed MCP server connectivity check.
 
+**Check all enabled servers:**
 ```bash
 curl http://localhost:8000/health/mcp
+```
+
+**Check specific server:**
+```bash
+curl "http://localhost:8000/health/mcp?server_name=arda-insights"
+```
+
+### Server Management
+
+All server endpoints require authentication via `X-API-Key` header.
+
+#### `GET /api/v1/servers/list`
+List all configured MCP servers with their connection status.
+
+**With authentication:**
+```bash
+curl -H "X-API-Key: your-api-key" \
+  http://localhost:8000/api/v1/servers/list
+```
+
+**Without authentication (AUTH_ENABLED=false):**
+```bash
+curl http://localhost:8000/api/v1/servers/list
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "default_server": "arda-insights",
+  "count": 2,
+  "servers": [
+    {
+      "name": "arda-insights",
+      "url": "https://arda-insights.fastmcp.app/mcp",
+      "type": "production",
+      "description": "Arda Global insights and analytics server",
+      "enabled": true,
+      "connected": true
+    }
+  ]
+}
+```
+
+#### `GET /api/v1/servers/{server_name}`
+Get detailed information about a specific MCP server including available tools.
+
+```bash
+curl -H "X-API-Key: your-api-key" \
+  http://localhost:8000/api/v1/servers/arda-insights
 ```
 
 ### Tool Operations
@@ -91,16 +145,24 @@ curl http://localhost:8000/health/mcp
 All tool endpoints require authentication via `X-API-Key` header.
 
 #### `GET /api/v1/tools/list`
-List all available tools from the MCP server.
+List all available tools from an MCP server.
 
+**List tools from default server:**
 ```bash
 curl -H "X-API-Key: your-api-key" \
   http://localhost:8000/api/v1/tools/list
 ```
 
-#### `POST /api/v1/tools/call`
-Call a specific tool with arguments.
+**List tools from specific server:**
+```bash
+curl -H "X-API-Key: your-api-key" \
+  "http://localhost:8000/api/v1/tools/list?server_name=arda-insights"
+```
 
+#### `POST /api/v1/tools/call`
+Call a specific tool with arguments on an MCP server.
+
+**Call tool on default server:**
 ```bash
 curl -X POST http://localhost:8000/api/v1/tools/call \
   -H "X-API-Key: your-api-key" \
@@ -115,9 +177,26 @@ curl -X POST http://localhost:8000/api/v1/tools/call \
   }'
 ```
 
+**Call tool on specific server:**
+```bash
+curl -X POST http://localhost:8000/api/v1/tools/call \
+  -H "X-API-Key: your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tool_name": "semantic_search",
+    "server_name": "arda-insights",
+    "arguments": {
+      "query": "authentication logic",
+      "collection_name": "arda_code_rust",
+      "limit": 10
+    }
+  }'
+```
+
 #### `POST /api/v1/tools/batch`
 Execute multiple tool calls in sequence.
 
+**Batch calls on default server:**
 ```bash
 curl -X POST http://localhost:8000/api/v1/tools/batch \
   -H "X-API-Key: your-api-key" \
@@ -136,6 +215,29 @@ curl -X POST http://localhost:8000/api/v1/tools/batch \
   }'
 ```
 
+**Batch calls with server selection:**
+```bash
+curl -X POST http://localhost:8000/api/v1/tools/batch \
+  -H "X-API-Key: your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "server_name": "arda-insights",
+    "calls": [
+      {
+        "tool_name": "semantic_search",
+        "arguments": {"query": "error handling"}
+      },
+      {
+        "tool_name": "health_check",
+        "server_name": "arda-dev",
+        "arguments": {}
+      }
+    ]
+  }'
+```
+
+**Note:** Individual calls can override the batch-level `server_name`.
+
 ## Frontend Integration
 
 ### JavaScript/TypeScript Example
@@ -144,16 +246,28 @@ curl -X POST http://localhost:8000/api/v1/tools/batch \
 const API_BASE = 'http://localhost:8000';
 const API_KEY = 'your-api-key';
 
-// List available tools
-async function listTools() {
-  const response = await fetch(`${API_BASE}/api/v1/tools/list`, {
+// List available MCP servers
+async function listServers() {
+  const response = await fetch(`${API_BASE}/api/v1/servers/list`, {
     headers: { 'X-API-Key': API_KEY }
   });
   return response.json();
 }
 
-// Call a tool
-async function callTool(toolName, args) {
+// List available tools from a server
+async function listTools(serverName = null) {
+  const url = serverName 
+    ? `${API_BASE}/api/v1/tools/list?server_name=${serverName}`
+    : `${API_BASE}/api/v1/tools/list`;
+  
+  const response = await fetch(url, {
+    headers: { 'X-API-Key': API_KEY }
+  });
+  return response.json();
+}
+
+// Call a tool on a specific server
+async function callTool(toolName, args, serverName = null) {
   const response = await fetch(`${API_BASE}/api/v1/tools/call`, {
     method: 'POST',
     headers: {
@@ -162,21 +276,78 @@ async function callTool(toolName, args) {
     },
     body: JSON.stringify({
       tool_name: toolName,
-      arguments: args
+      arguments: args,
+      server_name: serverName  // Optional: uses default if not provided
     })
   });
   return response.json();
 }
 
 // Example usage
-const result = await callTool('semantic_search', {
+
+// List all servers
+const servers = await listServers();
+console.log('Available servers:', servers);
+
+// Call tool on default server
+const result1 = await callTool('semantic_search', {
   query: 'authentication logic',
   collection_name: 'arda_code_rust'
 });
-console.log(result);
+console.log('Result from default server:', result1);
+
+// Call tool on specific server
+const result2 = await callTool('semantic_search', {
+  query: 'database queries',
+  collection_name: 'arda_code_typescript'
+}, 'arda-insights');
+console.log('Result from arda-insights:', result2);
 ```
 
 ## Configuration
+
+### Server Configuration (`servers.yaml`)
+
+The proxy supports multiple MCP servers configured via a YAML file. Create or edit `servers.yaml` in the project root:
+
+```yaml
+# MCP Server Configuration
+servers:
+  - name: arda-insights
+    url: https://arda-insights.fastmcp.app/mcp
+    type: production
+    description: Arda Global insights and analytics server
+    timeout: 30.0
+    enabled: true
+  
+  - name: arda-dev
+    url: http://localhost:8001/mcp
+    type: development
+    description: Development MCP server for testing
+    timeout: 30.0
+    enabled: false
+  
+  - name: custom-mcp
+    url: https://custom.example.com/mcp
+    type: production
+    description: Custom MCP server
+    timeout: 45.0
+    enabled: true
+
+# Default server to use when no server_name is specified in requests
+default_server: arda-insights
+```
+
+**Server Fields:**
+- `name` - Unique identifier for the server (used in API requests)
+- `url` - MCP server endpoint URL
+- `type` - Server type (e.g., production, development, staging)
+- `description` - Human-readable description
+- `timeout` - Connection timeout in seconds
+- `enabled` - Whether the server is active (disabled servers won't connect on startup)
+
+**Default Server:**
+When API requests don't specify a `server_name`, the proxy uses the server defined in `default_server`.
 
 ### Environment Variables
 
@@ -185,21 +356,44 @@ console.log(result);
 | `APP_NAME` | Application name | "MCP Proxy Server" |
 | `APP_VERSION` | Application version | "0.1.0" |
 | `DEBUG` | Enable debug mode | false |
-| `MCP_SERVER_URL` | MCP server endpoint | "https://arda-insights.fastmcp.app/mcp" |
-| `MCP_TIMEOUT` | MCP request timeout (seconds) | 30.0 |
+| `SERVERS_CONFIG_PATH` | Path to servers YAML config | "servers.yaml" |
+| `AUTH_ENABLED` | Enable API key authentication | true |
 | `API_KEYS` | Comma-separated valid API keys | "dev-key-123" |
 | `CORS_ORIGINS` | Comma-separated allowed origins | "http://localhost:3000,http://localhost:5173" |
 | `LOG_LEVEL` | Logging level | "INFO" |
 
 ### API Key Management
 
-For development, use the default key in `.env`:
+#### Development Mode (Auth Disabled)
+
+For quick local development, you can completely disable authentication:
+
+```bash
+# In .env or docker-compose.yml
+AUTH_ENABLED=false
 ```
+
+**⚠️ WARNING:** Only use this in local development! Never deploy to production with auth disabled.
+
+When auth is disabled:
+- No `X-API-Key` header required
+- All endpoints are publicly accessible
+- Startup logs will show: `⚠️  AUTHENTICATION IS DISABLED`
+- Root endpoint (`/`) will show `"auth_enabled": false`
+
+#### Development Mode (Auth Enabled)
+
+For development with authentication, use the default key:
+```bash
+AUTH_ENABLED=true
 API_KEYS="dev-key-123"
 ```
 
-For production, generate secure API keys:
-```
+#### Production
+
+For production, always enable authentication and use secure API keys:
+```bash
+AUTH_ENABLED=true
 API_KEYS="prod-key-abc123xyz,partner-key-def456uvw"
 ```
 
@@ -217,7 +411,7 @@ docker build -t mcp-proxy-server .
 docker run -d \
   --name mcp-proxy \
   -p 8000:8000 \
-  -e MCP_SERVER_URL="https://arda-insights.fastmcp.app/mcp" \
+  -v $(pwd)/servers.yaml:/app/servers.yaml \
   -e API_KEYS="your-secure-api-key" \
   -e CORS_ORIGINS="http://localhost:8000" \
   mcp-proxy-server
@@ -233,13 +427,62 @@ services:
     build: .
     ports:
       - "8000:8000"
+    volumes:
+      - ./servers.yaml:/app/servers.yaml
     environment:
-      - MCP_SERVER_URL=https://arda-insights.fastmcp.app/mcp
       - API_KEYS=your-secure-api-key
       - CORS_ORIGINS=https://yourdomain.com
       - LOG_LEVEL=INFO
     restart: unless-stopped
 ```
+
+## Migration Guide
+
+### Upgrading from Single-Server to Multi-Server
+
+If you're upgrading from an older version that used `MCP_SERVER_URL` environment variable:
+
+1. **Create `servers.yaml`** configuration file with your server(s):
+   ```yaml
+   servers:
+     - name: my-server
+       url: https://your-mcp-server.com/mcp  # Your old MCP_SERVER_URL value
+       type: production
+       description: My MCP server
+       timeout: 30.0
+       enabled: true
+   
+   default_server: my-server
+   ```
+
+2. **Remove old environment variables** from `.env`:
+   - `MCP_SERVER_URL` (no longer used)
+   - `MCP_TIMEOUT` (now configured per-server in `servers.yaml`)
+
+3. **Update your API calls** (optional - backwards compatible):
+   - Existing calls without `server_name` will use the default server
+   - To specify a server, add `server_name` field to request body:
+     ```json
+     {
+       "tool_name": "your_tool",
+       "server_name": "my-server",
+       "arguments": {...}
+     }
+     ```
+
+4. **Test the migration**:
+   ```bash
+   # Check server configuration loaded correctly
+   curl http://localhost:8000/
+   
+   # List configured servers
+   curl -H "X-API-Key: your-key" http://localhost:8000/api/v1/servers/list
+   
+   # Health check
+   curl http://localhost:8000/health/mcp
+   ```
+
+**Note:** The proxy is fully backwards compatible. Existing API clients will continue to work without modifications using the default server.
 
 ## Development
 
@@ -288,12 +531,32 @@ Set up monitoring tools to periodically check:
 
 ## Troubleshooting
 
+### Configuration Errors
+
+If you see "Servers configuration file not found":
+1. Ensure `servers.yaml` exists in the project root
+2. Check the `SERVERS_CONFIG_PATH` environment variable points to the correct file
+3. Verify the YAML syntax is correct
+
+If you see "Server 'xxx' not found in configuration":
+1. Check the server name in your `servers.yaml` file
+2. Ensure the server name matches exactly (case-sensitive)
+3. Verify the server is enabled (`enabled: true`)
+
 ### Connection Errors
 
 If you see "MCP server is unreachable":
-1. Check `MCP_SERVER_URL` is correct
+1. Check the server URL in `servers.yaml` is correct
 2. Verify network connectivity to the MCP server
-3. Check MCP server is running: `curl https://arda-insights.fastmcp.app/mcp`
+3. Check MCP server is running: `curl <server-url>`
+4. Review server timeout settings in `servers.yaml`
+5. Check logs for specific connection errors
+
+If specific servers fail to connect on startup:
+1. Check `/api/v1/servers/list` to see which servers are connected
+2. Try health check for specific server: `/health/mcp?server_name=xxx`
+3. Verify the server is enabled in `servers.yaml`
+4. Check server logs for authentication or network issues
 
 ### Authentication Errors
 
@@ -305,21 +568,24 @@ If you get 401 Unauthorized:
 ### CORS Errors
 
 If frontend gets CORS errors:
-1. Add your frontend URL to `CORS_ORIGINS`
+1. Add your frontend URL to `CORS_ORIGINS` environment variable
 2. Ensure the origin URL matches exactly (including protocol and port)
 3. Restart the server after updating environment variables
 
 ## Future Enhancements
 
 - [ ] Resource and Prompt endpoints (full MCP protocol support)
+- [ ] Dynamic server configuration (add/remove servers via API without restart)
+- [ ] Server load balancing and failover
+- [ ] Server health monitoring with automatic reconnection
 - [ ] JWT token validation alongside API keys
 - [ ] WebSocket support for streaming responses
 - [ ] Request caching for repeated queries
 - [ ] Multi-tenant API key management with database
-- [ ] Rate limiting and quotas per API key
-- [ ] Metrics dashboard (Prometheus/Grafana)
+- [ ] Rate limiting and quotas per API key and per server
+- [ ] Metrics dashboard (Prometheus/Grafana) with per-server metrics
 - [ ] Request/response logging to database
-- [ ] Admin API for key management
+- [ ] Admin API for key and server management
 
 ## License
 

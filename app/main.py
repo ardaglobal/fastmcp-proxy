@@ -5,9 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from app.config import settings
+from app.config import settings, servers_config
 from app.mcp_client import MCPClientManager
-from app.routers import health, tools
+from app.routers import health, tools, servers
 
 # Configure logging
 logging.basicConfig(
@@ -23,18 +23,35 @@ async def lifespan(app: FastAPI):
     Application lifespan manager.
     
     Handles startup and shutdown tasks:
-    - Connect to MCP server on startup
+    - Connect to all enabled MCP servers on startup
     - Disconnect on shutdown
     """
     # Startup
     logger.info("Starting MCP Proxy Server...")
+    logger.info(f"Configured servers: {[s.name for s in servers_config.servers]}")
+    logger.info(f"Default server: {servers_config.default_server}")
+    
+    # Log authentication status
+    if not settings.auth_enabled:
+        logger.warning("⚠️  ⚠️  ⚠️  AUTHENTICATION IS DISABLED - FOR DEVELOPMENT ONLY ⚠️  ⚠️  ⚠️")
+    else:
+        logger.info(f"Authentication enabled with {len(settings.api_keys)} API key(s)")
+    
     try:
         mcp_client = await MCPClientManager.get_instance()
+        # Connect to all enabled servers
         await mcp_client.connect()
-        logger.info("MCP client connected successfully")
+        
+        # Log connection status for each server
+        for server in servers_config.get_enabled_servers():
+            is_connected = mcp_client.is_connected(server.name)
+            status = "connected" if is_connected else "failed"
+            logger.info(f"Server '{server.name}': {status}")
+        
+        logger.info("MCP Proxy startup complete")
     except Exception as e:
-        logger.error(f"Failed to connect MCP client on startup: {e}")
-        # Continue anyway - client will auto-reconnect on first request
+        logger.error(f"Failed to connect MCP clients on startup: {e}")
+        # Continue anyway - clients will auto-reconnect on first request
     
     yield
     
@@ -43,9 +60,9 @@ async def lifespan(app: FastAPI):
     try:
         mcp_client = await MCPClientManager.get_instance()
         await mcp_client.disconnect()
-        logger.info("MCP client disconnected successfully")
+        logger.info("All MCP clients disconnected successfully")
     except Exception as e:
-        logger.error(f"Error disconnecting MCP client: {e}")
+        logger.error(f"Error disconnecting MCP clients: {e}")
 
 
 # Initialize FastAPI app
@@ -70,6 +87,7 @@ app.add_middleware(
 # Include routers
 app.include_router(health.router)
 app.include_router(tools.router)
+app.include_router(servers.router)
 
 
 # Root endpoint
@@ -81,7 +99,21 @@ async def root():
         "version": settings.app_version,
         "docs": "/docs",
         "health": "/health",
-        "mcp_server": settings.mcp_server_url
+        "auth_enabled": settings.auth_enabled,
+        "default_server": servers_config.default_server,
+        "configured_servers": [
+            {
+                "name": server.name,
+                "type": server.type,
+                "enabled": server.enabled
+            }
+            for server in servers_config.servers
+        ],
+        "endpoints": {
+            "servers": "/api/v1/servers/list",
+            "tools": "/api/v1/tools/list",
+            "health": "/health/mcp"
+        }
     }
 
 
