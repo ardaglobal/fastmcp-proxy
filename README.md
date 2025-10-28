@@ -359,7 +359,8 @@ When API requests don't specify a `server_name`, the proxy uses the server defin
 | `APP_NAME` | Application name | "MCP Proxy Server" |
 | `APP_VERSION` | Application version | "0.1.0" |
 | `DEBUG` | Enable debug mode | false |
-| `SERVERS_CONFIG_PATH` | Path to servers YAML config | "servers.yaml" |
+| `SERVERS_CONFIG_FILE` | Host path to servers YAML file (Docker only) | "./servers.yaml" |
+| `SERVERS_CONFIG_PATH` | Container/app path to servers YAML config | "servers.yaml" |
 | `AUTH_ENABLED` | Enable API key authentication | true |
 | `API_KEYS` | Comma-separated valid API keys | "dev-key-123" |
 | `CORS_ORIGINS` | Comma-separated allowed origins | "http://localhost:3000,http://localhost:5173" |
@@ -453,6 +454,17 @@ EOF
 docker-compose up -d
 ```
 
+**Option 4: Use custom servers config file**
+```bash
+# Use a different servers configuration file
+export SERVERS_CONFIG_FILE=./config/production-servers.yaml
+docker-compose up -d
+
+# Or set in .env file
+echo "SERVERS_CONFIG_FILE=./config/production-servers.yaml" >> .env
+docker-compose up -d
+```
+
 The docker-compose.yml includes all available environment variables with defaults:
 ```yaml
 version: '3.8'
@@ -463,10 +475,12 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./servers.yaml:/app/servers.yaml:ro
+      # Both source and destination paths support environment variables
+      - ${SERVERS_CONFIG_FILE:-./servers.yaml}:/app/${SERVERS_CONFIG_PATH:-servers.yaml}:ro
     environment:
       - APP_NAME=${APP_NAME:-MCP Proxy Server}
       - DEBUG=${DEBUG:-false}
+      - SERVERS_CONFIG_PATH=${SERVERS_CONFIG_PATH:-servers.yaml}
       - AUTH_ENABLED=${AUTH_ENABLED:-false}
       - API_KEYS=${API_KEYS:-["dev-key-123"]}
       - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000"]}
