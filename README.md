@@ -50,11 +50,14 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-4. Configure environment variables:
+4. (Optional) Configure environment variables:
 
 ```bash
+# Copy example file
 cp .env.example .env
-# Edit .env with your settings
+
+# Edit .env with your settings (optional - defaults are provided)
+# For quick development, the defaults work out of the box
 ```
 
 5. Run the server:
@@ -419,6 +422,38 @@ docker run -d \
 
 ### Docker Compose
 
+The included `docker-compose.yml` uses environment variable substitution with sensible defaults. You can override any setting by setting environment variables on your host.
+
+**Option 1: Use defaults (for development)**
+```bash
+docker-compose up -d
+```
+
+**Option 2: Override with environment variables**
+```bash
+# Set environment variables
+export AUTH_ENABLED=true
+export API_KEYS='["prod-key-abc","prod-key-xyz"]'
+export LOG_LEVEL=DEBUG
+
+# Start with your custom config
+docker-compose up -d
+```
+
+**Option 3: Use .env file**
+```bash
+# Create .env file (docker-compose will automatically load it)
+cat > .env << EOF
+AUTH_ENABLED=true
+API_KEYS=["prod-key-abc"]
+CORS_ORIGINS=["https://yourdomain.com"]
+LOG_LEVEL=WARNING
+EOF
+
+docker-compose up -d
+```
+
+The docker-compose.yml includes all available environment variables with defaults:
 ```yaml
 version: '3.8'
 
@@ -428,11 +463,14 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./servers.yaml:/app/servers.yaml
+      - ./servers.yaml:/app/servers.yaml:ro
     environment:
-      - API_KEYS=your-secure-api-key
-      - CORS_ORIGINS=https://yourdomain.com
-      - LOG_LEVEL=INFO
+      - APP_NAME=${APP_NAME:-MCP Proxy Server}
+      - DEBUG=${DEBUG:-false}
+      - AUTH_ENABLED=${AUTH_ENABLED:-false}
+      - API_KEYS=${API_KEYS:-["dev-key-123"]}
+      - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000"]}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     restart: unless-stopped
 ```
 

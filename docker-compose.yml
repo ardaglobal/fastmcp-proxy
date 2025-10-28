@@ -10,13 +10,26 @@ services:
       # Mount servers.yaml for easy configuration updates without rebuilding
       - ./servers.yaml:/app/servers.yaml:ro
     environment:
-      - APP_NAME=MCP Proxy Server
-      - APP_VERSION=0.1.0
-      - DEBUG=false
-      - AUTH_ENABLED=false  # Set to false to disable API key auth for development
-      - API_KEYS=["dev-key-123","prod-key-456"]
-      - CORS_ORIGINS=["http://localhost:3000","http://localhost:5173"]
-      - LOG_LEVEL=INFO
+      # Application settings - can be overridden by host environment variables
+      - APP_NAME=${APP_NAME:-MCP Proxy Server}
+      - APP_VERSION=${APP_VERSION:-0.1.0}
+      - DEBUG=${DEBUG:-false}
+      
+      # Server configuration
+      - SERVERS_CONFIG_PATH=${SERVERS_CONFIG_PATH:-servers.yaml}
+      
+      # Authentication - set AUTH_ENABLED=false in host env to disable for development
+      - AUTH_ENABLED=${AUTH_ENABLED:-false}
+      - API_KEYS=${API_KEYS:-["dev-key-123","prod-key-456"]}
+      
+      # CORS settings
+      - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000","http://localhost:5173"]}
+      - CORS_ALLOW_CREDENTIALS=${CORS_ALLOW_CREDENTIALS:-true}
+      - CORS_ALLOW_METHODS=${CORS_ALLOW_METHODS:-["*"]}
+      - CORS_ALLOW_HEADERS=${CORS_ALLOW_HEADERS:-["*"]}
+      
+      # Logging
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
