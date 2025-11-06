@@ -50,7 +50,7 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-4. (Optional) Configure environment variables:
+4. Configure environment variables:
 
 ```bash
 # Copy example file
@@ -59,6 +59,8 @@ cp .env.example .env
 # Edit .env with your settings (optional - defaults are provided)
 # For quick development, the defaults work out of the box
 ```
+
+**⚠️ Important:** CORS is **secure by default** (blocks all origins). You must set `CORS_ORIGINS` or you'll get CORS errors!
 
 5. Run the server:
 
@@ -363,7 +365,10 @@ When API requests don't specify a `server_name`, the proxy uses the server defin
 | `SERVERS_CONFIG_PATH` | Container/app path to servers YAML config | "servers.yaml" |
 | `AUTH_ENABLED` | Enable API key authentication | true |
 | `API_KEYS` | Comma-separated valid API keys | "dev-key-123" |
-| `CORS_ORIGINS` | Comma-separated allowed origins | "http://localhost:3000,http://localhost:5173" |
+| `CORS_ORIGINS` | Comma-separated allowed origins (use "*" for all origins) | [] (empty - blocks all) |
+| `CORS_ALLOW_CREDENTIALS` | Allow credentials in CORS requests | true |
+| `CORS_ALLOW_METHODS` | Allowed HTTP methods | "*" |
+| `CORS_ALLOW_HEADERS` | Allowed HTTP headers | "*" |
 | `LOG_LEVEL` | Logging level | "INFO" |
 
 ### API Key Management
@@ -422,7 +427,7 @@ docker run -d \
   -v $(pwd)/servers.yaml:/app/servers.yaml \
   -e AUTH_ENABLED=true \
   -e API_KEYS='["your-secure-api-key"]' \
-  -e CORS_ORIGINS='["http://localhost:8000"]' \
+  -e CORS_ORIGINS='["https://yourdomain.com"]' \
   mcp-proxy-server
 ```
 
@@ -632,10 +637,28 @@ If you get 401 Unauthorized:
 
 ### CORS Errors
 
+The proxy is **secure by default** - if `CORS_ORIGINS` is not set, all origins are blocked. You must explicitly configure CORS:
+
+**Development (permissive):**
+```bash
+CORS_ORIGINS=["*"]  # Explicitly allow all origins
+```
+
+**Production (recommended):**
+```bash
+CORS_ORIGINS=["https://yourdomain.com","https://app.yourdomain.com"]
+```
+
+**Default (secure):**
+```bash
+# CORS_ORIGINS not set or empty = all origins blocked
+```
+
 If frontend gets CORS errors:
-1. Add your frontend URL to `CORS_ORIGINS` environment variable
-2. Ensure the origin URL matches exactly (including protocol and port)
-3. Restart the server after updating environment variables
+1. Ensure `CORS_ORIGINS` is set (it defaults to empty/blocked)
+2. Set to `["*"]` for development or specific origins for production
+3. Ensure the origin URL matches exactly (including protocol and port)
+4. Restart the server after updating environment variables
 
 ## Future Enhancements
 

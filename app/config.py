@@ -82,9 +82,10 @@ class Settings(BaseSettings):
         alias="API_KEYS"
     )
     
-    # CORS settings
+    # CORS settings - secure by default (empty = no origins allowed)
+    # Developers must explicitly set CORS_ORIGINS to ["*"] or specific origins
     cors_origins: List[str] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://localhost:5173"],
+        default_factory=list,  # Empty list by default - blocks all origins
         alias="CORS_ORIGINS"
     )
     cors_allow_credentials: bool = Field(default=True, alias="CORS_ALLOW_CREDENTIALS")

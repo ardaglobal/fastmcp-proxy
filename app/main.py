@@ -37,6 +37,14 @@ async def lifespan(app: FastAPI):
     else:
         logger.info(f"Authentication enabled with {len(settings.api_keys)} API key(s)")
     
+    # Log CORS status
+    if not settings.cors_origins:
+        logger.warning("⚠️  CORS_ORIGINS not configured - all origins blocked ⚠️")
+    elif "*" in settings.cors_origins:
+        logger.warning("⚠️  CORS set to allow all origins (*) - FOR DEVELOPMENT ONLY ⚠️")
+    else:
+        logger.info(f"CORS allowed origins: {settings.cors_origins}")
+    
     try:
         mcp_client = await MCPClientManager.get_instance()
         # Connect to all enabled servers
