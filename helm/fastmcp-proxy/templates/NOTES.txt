@@ -1,0 +1,84 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Release Name: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+
+Your FastMCP Proxy has been deployed successfully!
+
+1. Get the application URL:
+
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "fastmcp-proxy.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+        You can watch the status by running:
+
+        kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "fastmcp-proxy.fullname" . }}
+
+  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "fastmcp-proxy.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
+  echo http://$SERVICE_IP:{{ .Values.service.port }}
+{{- else if contains "ClusterIP" .Values.service.type }}
+  # Port-forward to access locally:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "fastmcp-proxy.fullname" . }} 8080:{{ .Values.service.port }}
+
+  # Then access at:
+  echo "http://127.0.0.1:8080"
+{{- end }}
+
+2. Check the deployment status:
+   kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "fastmcp-proxy.name" . }},app.kubernetes.io/instance={{ .Release.Name }}"
+
+3. View logs:
+   kubectl logs --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "fastmcp-proxy.name" . }}" -f
+
+4. Check health status:
+   curl http://<YOUR_URL>/health
+
+5. View API documentation:
+   http://<YOUR_URL>/docs
+
+Configuration:
+- Authentication: {{ if .Values.auth.enabled }}ENABLED{{ else }}DISABLED{{ end }}
+- Default Server: {{ .Values.servers.config.default_server }}
+- Configured Servers: {{ len .Values.servers.config.servers }}
+{{- if not .Values.cors.origins }}
+- CORS: BLOCKED (no origins allowed - configure cors.origins)
+{{- else if has "*" .Values.cors.origins }}
+- CORS: OPEN (all origins allowed - not recommended for production)
+{{- else }}
+- CORS: CONFIGURED ({{ len .Values.cors.origins }} origin(s) allowed)
+{{- end }}
+
+{{- if not .Values.auth.enabled }}
+
+WARNING: Authentication is DISABLED! This is only recommended for development.
+   To enable authentication, set auth.enabled=true and configure auth.apiKeys.
+
+{{- end }}
+
+{{- if not .Values.cors.origins }}
+
+WARNING: CORS origins not configured - all origins are BLOCKED.
+   Configure cors.origins with allowed origins or ["*"] for development.
+
+{{- end }}
+
+{{- if and .Values.auth.enabled (has "change-me-api-key-1" .Values.auth.apiKeys) }}
+
+SECURITY: Remember to change the default API keys in production!
+   Update auth.apiKeys in your values file with secure keys.
+
+{{- end }}
+
+For more information, visit:
+- API Documentation: http://<YOUR_URL>/docs
+- Health Check: http://<YOUR_URL>/health
+- Root Endpoint: http://<YOUR_URL>/

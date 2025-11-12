@@ -1,0 +1,185 @@
+name: Release Helm Chart
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'helm/fastmcp-proxy/**'
+      - '.github/workflows/helm-release.yml'
+  pull_request:
+    paths:
+      - 'helm/fastmcp-proxy/**'
+      - '.github/workflows/helm-release.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  HELM_REPO: ghcr.io/ardaglobal/helm-charts
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      pull-requests: write  # For PR comments
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: 'latest'
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version from Chart.yaml
+        id: chart_version
+        run: |
+          VERSION=$(grep '^version:' helm/fastmcp-proxy/Chart.yaml | awk '{print $2}')
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Chart version: ${VERSION}"
+
+      - name: Update Helm dependencies
+        run: |
+          helm dependency update helm/fastmcp-proxy
+          echo "✅ Chart dependencies updated"
+
+      - name: Lint Helm chart
+        run: |
+          helm lint helm/fastmcp-proxy --strict
+
+      - name: Template Helm chart (dry-run validation)
+        run: |
+          helm template test-release helm/fastmcp-proxy \
+            --set auth.apiKeys[0]=test-api-key-123 \
+            --set cors.origins[0]=https://test.example.com \
+            --debug > /dev/null
+          echo "✅ Helm template rendering successful"
+
+      - name: Package Helm chart
+        run: |
+          mkdir -p .helm-release
+          helm package helm/fastmcp-proxy --destination .helm-release
+          echo "📦 Chart packaged: fastmcp-proxy-${{ steps.chart_version.outputs.version }}.tgz"
+
+      - name: Upload chart artifact (for PRs)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v5
+        with:
+          name: helm-chart
+          path: .helm-release/fastmcp-proxy-${{ steps.chart_version.outputs.version }}.tgz
+          retention-days: 7
+
+      - name: Push Helm chart to OCI registry
+        if: github.event_name != 'pull_request'
+        run: |
+          helm push .helm-release/fastmcp-proxy-${{ steps.chart_version.outputs.version }}.tgz oci://${{ env.REGISTRY }}/ardaglobal/helm-charts
+          echo "✅ Chart published to oci://${{ env.REGISTRY }}/ardaglobal/helm-charts/fastmcp-proxy:${{ steps.chart_version.outputs.version }}"
+
+      - name: Create GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: .helm-release/fastmcp-proxy-${{ steps.chart_version.outputs.version }}.tgz
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Comment on PR with chart info
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const version = '${{ steps.chart_version.outputs.version }}';
+            const body = `## ✅ Helm Chart Validation Passed
+
+            **Chart Version**: \`${version}\`
+
+            ### Validation Steps Completed:
+            - ✅ Helm lint passed (strict mode)
+            - ✅ Template rendering successful
+            - ✅ Chart packaged successfully
+
+            ### Installation Test (after merge):
+            \`\`\`bash
+            # Install from OCI registry
+            helm install fastmcp-proxy oci://ghcr.io/ardaglobal/helm-charts/fastmcp-proxy \\
+              --version ${version} \\
+              --namespace fastmcp-proxy \\
+              --create-namespace \\
+              --set auth.apiKeys[0]=your-secure-api-key \\
+              --set cors.origins[0]=https://your-app.com
+
+            # Or with custom values file
+            helm install fastmcp-proxy oci://ghcr.io/ardaglobal/helm-charts/fastmcp-proxy \\
+              --version ${version} \\
+              --namespace fastmcp-proxy \\
+              --create-namespace \\
+              -f custom-values.yaml
+            \`\`\`
+
+            ### Using External Secrets:
+            \`\`\`bash
+            # Create API keys secret
+            kubectl create secret generic fastmcp-proxy-api-keys \\
+              --from-literal=api-keys='["key1","key2"]' \\
+              --namespace fastmcp-proxy
+
+            # Install with existing secret
+            helm install fastmcp-proxy oci://ghcr.io/ardaglobal/helm-charts/fastmcp-proxy \\
+              --version ${version} \\
+              --namespace fastmcp-proxy \\
+              --create-namespace \\
+              --set auth.existingSecret=fastmcp-proxy-api-keys
+            \`\`\`
+
+            📦 Chart artifact uploaded to workflow run for review.`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+      - name: Summary for main branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          {
+            echo "## 🚀 Helm Chart Published"
+            echo ""
+            echo "**Chart**: fastmcp-proxy"
+            echo "**Version**: ${{ steps.chart_version.outputs.version }}"
+            echo "**Registry**: oci://${{ env.REGISTRY }}/ardaglobal/helm-charts/fastmcp-proxy"
+            echo ""
+            echo "### Installation"
+            echo "\`\`\`bash"
+            echo "helm install fastmcp-proxy oci://${{ env.REGISTRY }}/ardaglobal/helm-charts/fastmcp-proxy \\"
+            echo "  --version ${{ steps.chart_version.outputs.version }} \\"
+            echo "  --namespace fastmcp-proxy \\"
+            echo "  --create-namespace \\"
+            echo "  --set auth.apiKeys[0]=your-secure-api-key \\"
+            echo "  --set cors.origins[0]=https://your-app.com"
+            echo "\`\`\`"
+            echo ""
+            echo "### Health Check"
+            echo "\`\`\`bash"
+            echo "kubectl port-forward -n fastmcp-proxy svc/fastmcp-proxy 8080:80"
+            echo "curl http://localhost:8080/health"
+            echo "\`\`\`"
+          } >> $GITHUB_STEP_SUMMARY

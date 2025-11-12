@@ -1,0 +1,238 @@
+# Default values for fastmcp-proxy
+# This is a YAML-formatted file.
+
+# Number of replicas to deploy
+replicaCount: 2
+
+image:
+  # Container image repository
+  repository: ghcr.io/ardaglobal/fastmcp-proxy
+  # Image pull policy
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion
+  tag: "latest"
+
+# Image pull secrets for private registries
+imagePullSecrets: []
+
+# Override the chart name
+nameOverride: ""
+# Override the full name
+fullnameOverride: ""
+
+# Service account configuration
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Automatically mount a ServiceAccount's API credentials
+  automount: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+# Annotations to add to the pod
+podAnnotations: {}
+
+# Labels to add to the pod
+podLabels: {}
+
+# Pod security context
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+# Container security context
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+
+# Application configuration
+app:
+  # Application name
+  name: "MCP Proxy Server"
+  # Application version
+  version: "0.1.0"
+  # Debug mode
+  debug: false
+  # Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+  logLevel: "INFO"
+
+# Authentication configuration
+auth:
+  # Enable/disable authentication
+  enabled: true
+  # API keys for authentication (will be stored in a Secret)
+  # Format: List of strings
+  apiKeys:
+    - "change-me-api-key-1"
+    - "change-me-api-key-2"
+  # Existing secret to use for API keys (optional)
+  # If set, auth.apiKeys will be ignored
+  # Secret must have a key named 'api-keys' containing a JSON array
+  existingSecret: ""
+
+# CORS configuration
+cors:
+  # Allowed origins (empty list = blocks all origins)
+  # Use ["*"] for development or specific origins for production
+  # Format: List of strings
+  origins: []
+  # Example production config:
+  # origins:
+  #   - "https://app.example.com"
+  #   - "https://admin.example.com"
+
+  # Allow credentials
+  allowCredentials: true
+  # Allowed methods
+  allowMethods:
+    - "*"
+  # Allowed headers
+  allowHeaders:
+    - "*"
+
+# MCP Servers configuration
+# This will be stored in a ConfigMap
+servers:
+  # Inline configuration (will be converted to servers.yaml format)
+  config:
+    servers:
+      - name: example-server
+        url: https://example.fastmcp.app/mcp
+        type: production
+        description: Example MCP server
+        timeout: 30.0
+        enabled: true
+    default_server: example-server
+
+  # Alternatively, use an existing ConfigMap
+  # If set, servers.config will be ignored
+  existingConfigMap: ""
+
+# Service configuration
+service:
+  # Service type (ClusterIP, NodePort, LoadBalancer)
+  type: ClusterIP
+  # Service port
+  port: 80
+  # Target port (container port)
+  targetPort: 8000
+  # Annotations to add to the service
+  annotations: {}
+  # Session affinity (None, ClientIP)
+  sessionAffinity: None
+
+# Ingress configuration
+ingress:
+  # Enable ingress
+  enabled: false
+  # Ingress class name
+  className: "nginx"
+  # Annotations to add to the ingress
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+  # Ingress hosts configuration
+  hosts:
+    - host: mcp-proxy.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+  # TLS configuration
+  tls: []
+  #  - secretName: mcp-proxy-tls
+  #    hosts:
+  #      - mcp-proxy.example.com
+
+# Resource limits and requests
+resources:
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+# Liveness probe configuration
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  timeoutSeconds: 10
+  successThreshold: 1
+  failureThreshold: 3
+
+# Readiness probe configuration
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+# Startup probe configuration
+startupProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 0
+  periodSeconds: 5
+  timeoutSeconds: 3
+  successThreshold: 1
+  failureThreshold: 30
+
+# Horizontal Pod Autoscaler configuration
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+# Additional volumes
+volumes: []
+
+# Additional volume mounts
+volumeMounts: []
+
+# Node selector
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Affinity rules
+affinity: {}
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  # maxUnavailable: 1
+
+# Additional environment variables
+extraEnv: []
+# - name: CUSTOM_VAR
+#   value: "custom-value"
+
+# Additional environment variables from ConfigMaps/Secrets
+extraEnvFrom: []
+# - configMapRef:
+#     name: extra-config
+# - secretRef:
+#     name: extra-secrets

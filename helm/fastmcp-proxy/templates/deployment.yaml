@@ -1,0 +1,135 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fastmcp-proxy.fullname" . }}
+  labels:
+    {{- include "fastmcp-proxy.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "fastmcp-proxy.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "fastmcp-proxy.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fastmcp-proxy.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+      - name: {{ .Chart.Name }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 12 }}
+        image: {{ include "fastmcp-proxy.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.service.targetPort }}
+          protocol: TCP
+        env:
+        # Application settings
+        - name: APP_NAME
+          value: {{ .Values.app.name | quote }}
+        - name: APP_VERSION
+          value: {{ .Values.app.version | quote }}
+        - name: DEBUG
+          value: {{ .Values.app.debug | quote }}
+        - name: LOG_LEVEL
+          value: {{ .Values.app.logLevel | quote }}
+
+        # Server configuration path
+        - name: SERVERS_CONFIG_PATH
+          value: "/app/config/servers.yaml"
+
+        # Authentication settings
+        - name: AUTH_ENABLED
+          value: {{ .Values.auth.enabled | quote }}
+        - name: API_KEYS
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "fastmcp-proxy.apiKeysSecretName" . }}
+              key: api-keys
+
+        # CORS settings
+        - name: CORS_ORIGINS
+          value: {{ include "fastmcp-proxy.corsOriginsJson" . | quote }}
+        - name: CORS_ALLOW_CREDENTIALS
+          value: {{ .Values.cors.allowCredentials | quote }}
+        - name: CORS_ALLOW_METHODS
+          value: {{ include "fastmcp-proxy.corsMethodsJson" . | quote }}
+        - name: CORS_ALLOW_HEADERS
+          value: {{ include "fastmcp-proxy.corsHeadersJson" . | quote }}
+
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+
+        {{- with .Values.extraEnvFrom }}
+        envFrom:
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+
+        livenessProbe:
+          {{- toYaml .Values.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.readinessProbe | nindent 10 }}
+        startupProbe:
+          {{- toYaml .Values.startupProbe | nindent 10 }}
+
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+
+        volumeMounts:
+        # Mount servers configuration
+        - name: servers-config
+          mountPath: /app/config
+          readOnly: true
+        # Writable temp directory for Python
+        - name: tmp
+          mountPath: /tmp
+        {{- with .Values.volumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+
+      volumes:
+      # Servers configuration from ConfigMap
+      - name: servers-config
+        configMap:
+          name: {{ include "fastmcp-proxy.serversConfigName" . }}
+      # Temporary directory for writable filesystem
+      - name: tmp
+        emptyDir: {}
+      {{- with .Values.volumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

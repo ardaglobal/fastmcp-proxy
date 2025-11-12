@@ -1,0 +1,11 @@
+{{- if not .Values.servers.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fastmcp-proxy.serversConfigName" . }}
+  labels:
+    {{- include "fastmcp-proxy.labels" . | nindent 4 }}
+data:
+  servers.yaml: |
+    {{- include "fastmcp-proxy.serversConfig" . | nindent 4 }}
+{{- end }}

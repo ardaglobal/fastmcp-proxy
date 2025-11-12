@@ -1,0 +1,111 @@
+name: Helm Lint
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'helm/**'
+      - '.github/workflows/helm-lint.yml'
+  pull_request:
+    paths:
+      - 'helm/**'
+      - '.github/workflows/helm-lint.yml'
+
+concurrency:
+  # One lane per PR or branch. New runs cancel older ones in that lane.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helm-lint:
+    name: Helm Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: 'latest'
+
+      - name: Update Helm dependencies
+        run: |
+          echo "Updating Helm chart dependencies..."
+          helm dependency update helm/fastmcp-proxy || echo "No dependencies to update"
+
+      - name: Lint Helm chart (strict mode)
+        run: |
+          echo "Running Helm lint with strict validation..."
+          helm lint helm/fastmcp-proxy --strict
+
+      - name: Validate chart with default values
+        run: |
+          echo "Rendering Helm templates with default values..."
+          helm template test-release helm/fastmcp-proxy --dry-run > /dev/null
+          echo "✅ Default values validation successful"
+
+      - name: Validate chart with custom values
+        run: |
+          echo "Rendering Helm templates with custom test values..."
+          helm template test-release helm/fastmcp-proxy \
+            --set 'auth.apiKeys[0]=test-api-key-123' \
+            --set 'cors.origins[0]=https://test.example.com' \
+            --set 'ingress.enabled=true' \
+            --set 'autoscaling.enabled=true' \
+            --dry-run > /dev/null
+          echo "✅ Custom values validation successful"
+
+      - name: Validate chart with disabled auth
+        run: |
+          echo "Rendering Helm templates with auth disabled..."
+          helm template test-release helm/fastmcp-proxy \
+            --set 'auth.enabled=false' \
+            --set 'cors.origins[0]=*' \
+            --dry-run > /dev/null
+          echo "✅ Disabled auth validation successful"
+
+      - name: Validate chart with external secrets
+        run: |
+          echo "Rendering Helm templates with external secret..."
+          helm template test-release helm/fastmcp-proxy \
+            --set 'auth.existingSecret=external-api-keys' \
+            --set 'servers.existingConfigMap=external-servers-config' \
+            --dry-run > /dev/null
+          echo "✅ External secrets validation successful"
+
+      - name: Test chart packaging
+        run: |
+          echo "Testing Helm chart packaging..."
+          helm package helm/fastmcp-proxy
+          ls -lh fastmcp-proxy-*.tgz
+          echo "✅ Chart packaging successful"
+
+      - name: Generate validation summary
+        if: success()
+        run: |
+          echo "## ✅ Helm Chart Validation Passed" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "All validation checks completed successfully:" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Helm lint (strict mode)" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Default values rendering" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Custom values rendering" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Disabled auth rendering" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ External secrets rendering" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Chart packaging" >> $GITHUB_STEP_SUMMARY
+
+      - name: Generate Helm lint report on failure
+        if: failure()
+        run: |
+          echo "## ❌ Helm Chart Validation Failed" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Generating detailed lint report..." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Lint Output:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          helm lint helm/fastmcp-proxy --strict 2>&1 || true >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "::error::Helm chart validation failed. See the job summary for details."
