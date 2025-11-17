@@ -15,6 +15,20 @@ servers:
     description: Arda Credit API server
     timeout: 30.0
     enabled: true
+ 
+  - name: ardaglobal-grok
+    url: https://ardaglobal-grok.fastmcp.app/mcp
+    type: staging
+    description: MCP for interacting with X.com via Grok
+    timeout: 30.0
+    enabled: true
+  
+  - name: ardaglobal-perplexity
+    url: https://ardaglobal-perplexity.fastmcp.app/mcp
+    type: staging
+    description: MCP for interacting with Perplexity
+    timeout: 30.0
+    enabled: true
 
 # Default server to use when no server_name is specified in requests
 default_server: arda-insights
