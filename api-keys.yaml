@@ -1,0 +1,33 @@
+# API Keys Configuration
+# Configure API keys with scoped access to MCP servers
+
+# API key definitions
+# Each key can have restricted access to specific MCP servers
+api_keys:
+  # Platform API key - limited access to public servers
+  platform_key_abc123def456:
+    name: "arda-platform"
+    description: "Frontend platform application"
+    allowed_servers:
+      - arda-insights
+      - arda-credit-api
+      - ardaglobal-perplexity
+    created_at: "2025-01-15"
+    
+  # Internal Ari UI API key - full access including internal servers
+  ari_ui_key_xyz789ghi012:
+    name: "ari-ui-chatbot"
+    description: "Internal chatbot with full server access"
+    allowed_servers:
+      - arda-insights
+      - arda-credit-api
+      - ardaglobal-grok
+      - ardaglobal-perplexity
+    created_at: "2025-01-15"
+
+  # Development key - full access (for development/testing only)
+  dev-key-123:
+    name: "development"
+    description: "Development and testing key with full access"
+    allowed_servers: "*"  # Special value: access to all servers
+    created_at: "2025-01-15"
