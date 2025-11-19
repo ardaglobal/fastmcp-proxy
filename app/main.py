@@ -37,8 +37,6 @@ async def lifespan(app: FastAPI):
     else:
         # Log API key configuration details
         yaml_keys_count = len(api_keys_config)
-        env_keys_count = len(settings.api_keys)
-        total_keys = yaml_keys_count + env_keys_count
         
         if yaml_keys_count > 0:
             logger.info(f"Authentication enabled with {yaml_keys_count} API key(s) from YAML configuration")
@@ -46,11 +44,7 @@ async def lifespan(app: FastAPI):
             for key_config in api_keys_config.values():
                 server_access = key_config.allowed_servers if isinstance(key_config.allowed_servers, str) else f"{len(key_config.allowed_servers)} server(s)"
                 logger.info(f"  - {key_config.name}: access to {server_access}")
-        
-        if env_keys_count > 0:
-            logger.info(f"Authentication enabled with {env_keys_count} legacy API key(s) from environment (full access)")
-        
-        if total_keys == 0:
+        else:
             logger.warning("⚠️  No API keys configured - authentication will fail for all requests ⚠️")
     
     # Log CORS status
@@ -91,8 +85,8 @@ async def lifespan(app: FastAPI):
 
 # Initialize FastAPI app
 app = FastAPI(
-    title=settings.app_name,
-    version=settings.app_version,
+    title="MCP Proxy Server",
+    version="0.1.0",
     description="API Gateway for FastMCP Server",
     lifespan=lifespan,
     docs_url="/docs",
@@ -119,8 +113,8 @@ app.include_router(servers.router)
 async def root():
     """Root endpoint with API information."""
     return {
-        "service": settings.app_name,
-        "version": settings.app_version,
+        "service": "MCP Proxy Server",
+        "version": "0.1.0",
         "docs": "/docs",
         "health": "/health",
         "auth_enabled": settings.auth_enabled,
@@ -150,7 +144,7 @@ async def global_exception_handler(request, exc):
         status_code=500,
         content={
             "detail": "Internal server error",
-            "error": str(exc) if settings.debug else "An unexpected error occurred"
+            "error": str(exc) if settings.log_level.upper() == "DEBUG" else "An unexpected error occurred"
         }
     )
 
@@ -160,7 +154,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",
-        port=8000,
-        reload=settings.debug
+        port=8000
     )
 

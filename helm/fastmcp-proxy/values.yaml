@@ -56,12 +56,6 @@ securityContext:
 
 # Application configuration
 app:
-  # Application name
-  name: "MCP Proxy Server"
-  # Application version
-  version: "0.1.0"
-  # Debug mode
-  debug: false
   # Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
   logLevel: "INFO"
 
@@ -69,14 +63,10 @@ app:
 auth:
   # Enable/disable authentication
   enabled: true
-  # API keys for authentication (will be stored in a Secret)
-  # Format: List of strings
-  apiKeys:
-    - "change-me-api-key-1"
-    - "change-me-api-key-2"
+  # API keys should be configured via api-keys.yaml mounted as ConfigMap
+  # or using an existing secret
   # Existing secret to use for API keys (optional)
-  # If set, auth.apiKeys will be ignored
-  # Secret must have a key named 'api-keys' containing a JSON array
+  # Secret must contain an 'api-keys.yaml' file
   existingSecret: ""
 
 # CORS configuration

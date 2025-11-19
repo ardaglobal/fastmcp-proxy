@@ -93,11 +93,6 @@ class ServersConfiguration(BaseModel):
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
-    # Application settings
-    app_name: str = Field(default="MCP Proxy Server", alias="APP_NAME")
-    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
-    debug: bool = Field(default=False, alias="DEBUG")
-    
     # MCP Servers configuration file path
     servers_config_path: str = Field(
         default="servers.yaml",
@@ -112,12 +107,6 @@ class Settings(BaseSettings):
     
     # Authentication settings
     auth_enabled: bool = Field(default=True, alias="AUTH_ENABLED")
-    # Legacy: List of API keys from environment (for backward compatibility)
-    # If api-keys.yaml exists, it takes precedence over this
-    api_keys: List[str] = Field(
-        default_factory=lambda: ["dev-key-123"],  # Default for development only
-        alias="API_KEYS"
-    )
     
     # CORS settings - secure by default (empty = no origins allowed)
     # Developers must explicitly set CORS_ORIGINS to ["*"] or specific origins
@@ -248,28 +237,15 @@ def get_api_key_config(api_key: str) -> Optional[ApiKeyConfig]:
     """
     Get API key configuration by key value.
     
-    Supports both YAML-based configuration and legacy environment-based keys.
-    
     Args:
         api_key: The API key string to lookup
         
     Returns:
         ApiKeyConfig if found, None otherwise
     """
-    # First, check YAML-based configuration
+    # Check YAML-based configuration
     if api_key in api_keys_config:
         return api_keys_config[api_key]
-    
-    # Fallback: Check legacy environment-based API keys
-    # These keys have full access to all servers (for backward compatibility)
-    if api_key in settings.api_keys:
-        return ApiKeyConfig(
-            key=api_key,
-            name="legacy-env-key",
-            description="API key from environment variable (full access)",
-            allowed_servers="*",  # Full access for legacy keys
-            created_at=""
-        )
     
     return None
 
