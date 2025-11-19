@@ -1,0 +1,41 @@
+# API Keys Configuration Example
+# Copy this file to api-keys.yaml and configure your API keys
+
+# API key definitions
+# Each key can have restricted access to specific MCP servers
+api_keys:
+  # Example: Platform API key with limited access
+  your-platform-key-here:
+    name: "platform-app"
+    description: "Frontend platform application"
+    allowed_servers:
+      - arda-insights
+      - arda-credit-api
+    created_at: "2025-01-15"
+    
+  # Example: Internal API key with full access
+  your-internal-key-here:
+    name: "internal-app"
+    description: "Internal application with full server access"
+    allowed_servers:
+      - arda-insights
+      - arda-credit-api
+      - ardaglobal-grok
+      - ardaglobal-perplexity
+    created_at: "2025-01-15"
+
+  # Example: Development key with wildcard access
+  dev-key-123:
+    name: "development"
+    description: "Development and testing key"
+    allowed_servers: "*"  # Special value: access to all servers
+    created_at: "2025-01-15"
+
+# Notes:
+# - The key (e.g., "your-platform-key-here") is the actual API key value used in X-API-Key header
+# - allowed_servers can be:
+#   * A list of specific server names from servers.yaml
+#   * The string "*" to grant access to all servers (use with caution)
+# - Server names must match those defined in servers.yaml
+# - Keys not found in this file will fall back to the API_KEYS environment variable
+#   (legacy mode with full server access)

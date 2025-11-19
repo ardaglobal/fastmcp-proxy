@@ -46,6 +46,9 @@ make build-push
 
 # Clean up containers
 make clean
+
+# Generate a new secure API key
+make generate-api-key
 ```
 
 ## Architecture
@@ -61,11 +64,12 @@ This is a **FastAPI-based MCP (Model Context Protocol) proxy server** that acts 
 
 ### Multi-Server Architecture
 - **servers.yaml** - Configuration for multiple MCP servers with connection settings
+- **api-keys.yaml** - YAML-based API key configuration with per-key server access control
 - **Default server concept** - Fallback when no specific server is requested
 - **Per-request server selection** - API calls can target specific servers via `server_name` parameter
 
 ### Key Features
-- **Authentication** - X-API-Key header validation (can be disabled for development)
+- **Authentication** - X-API-Key header validation with scoped server access (can be disabled for development)
 - **CORS Management** - Secure by default (blocks all origins unless explicitly configured)
 - **Health Monitoring** - Endpoint to check proxy and individual MCP server status
 - **Batch Operations** - Execute multiple tool calls in sequence
@@ -76,10 +80,11 @@ This is a **FastAPI-based MCP (Model Context Protocol) proxy server** that acts 
 ### Environment Variables
 Critical settings loaded from environment or .env file:
 - `AUTH_ENABLED` - Toggle authentication (default: true)
-- `API_KEYS` - JSON array of valid API keys
 - `CORS_ORIGINS` - JSON array of allowed origins (empty = blocked)
 - `SERVERS_CONFIG_PATH` - Path to servers.yaml (default: "servers.yaml")
+- `API_KEYS_CONFIG_PATH` - Path to api-keys.yaml (default: "api-keys.yaml")
 - `LOG_LEVEL` - Logging level (default: "INFO")
+  - When set to "DEBUG", detailed error messages are returned in API responses
 
 ### servers.yaml Structure
 ```yaml
@@ -87,15 +92,42 @@ servers:
   - name: server-name
     url: https://server.url/mcp
     type: production/staging/development
+    description: Human-readable description
     enabled: true/false
     timeout: 30.0
 default_server: server-name
 ```
 
+### api-keys.yaml Structure
+```yaml
+api_keys:
+  # The key name is the actual API key value (e.g., ardamcp_550e8400-...)
+  your-api-key-here:
+    name: "human-readable-name"
+    description: "Purpose of this key"
+    allowed_servers:
+      - server-name-1
+      - server-name-2
+    # Or use "*" for full access to all servers
+    created_at: "2025-01-15"
+```
+
+**Important**: 
+- `api-keys.yaml` is git-ignored to prevent committing sensitive keys
+- Use `api-keys.yaml.example` as a template
+- Generate new API keys with `make generate-api-key`
+- Each API key can be scoped to specific servers or granted full access with `"*"`
+
 ## API Patterns
 
 ### Authentication
 All `/api/v1/*` endpoints require `X-API-Key` header unless `AUTH_ENABLED=false`
+
+**API Key Authorization**:
+- Each API key in `api-keys.yaml` can be restricted to specific servers
+- Requests are validated against the key's `allowed_servers` configuration
+- Keys with `allowed_servers: "*"` have access to all servers
+- Attempting to access an unauthorized server returns a 403 Forbidden error
 
 ### Server Targeting
 API requests can specify target server via:
@@ -104,7 +136,7 @@ API requests can specify target server via:
 - Fallback to default server if not specified
 
 ### Error Handling
-- Global exception handler in app/main.py:139
+- Global exception handler provides detailed errors when `LOG_LEVEL=DEBUG`
 - MCP client connection errors handled gracefully with auto-reconnection
 - Configuration validation on startup prevents invalid server configs
 

@@ -12,6 +12,7 @@ help:
 	@echo "  make login          - Login to GitHub Container Registry"
 	@echo "  make dev            - Start local development with docker compose"
 	@echo "  make clean          - Stop and remove containers"
+	@echo "  make generate-api-key - Generate a new secure API key"
 
 # Login to GitHub Container Registry
 # Usage: make login (will prompt for GitHub token)
@@ -52,4 +53,11 @@ clean:
 	docker compose down
 	@echo "Removing dangling images..."
 	docker image prune -f
+
+# Generate a new API key in the format ardamcp_<uuid>
+generate-api-key:
+	@echo "Generated API Key:"
+	@python3 -c "import uuid; print(f'ardamcp_{uuid.uuid4()}')"
+	@echo ""
+	@echo "Add this key to your api-keys.yaml file with appropriate configuration."
 

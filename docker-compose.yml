@@ -11,18 +11,12 @@ services:
       # Updates to the config file will be reflected without rebuilding the container
       - ${SERVERS_CONFIG_FILE:-./servers.yaml}:/app/${SERVERS_CONFIG_PATH:-servers.yaml}:ro
     environment:
-      # Application settings - can be overridden by host environment variables
-      - APP_NAME=${APP_NAME:-MCP Proxy Server}
-      - APP_VERSION=${APP_VERSION:-0.1.0}
-      - DEBUG=${DEBUG:-false}
-      
       # Server configuration
       # Path inside container where servers config file is located
       - SERVERS_CONFIG_PATH=${SERVERS_CONFIG_PATH:-servers.yaml}
       
       # Authentication - set AUTH_ENABLED=false in host env to disable for development
       - AUTH_ENABLED=${AUTH_ENABLED:-false}
-      - API_KEYS=${API_KEYS:-["dev-key-123","prod-key-456"]}
       
       # CORS settings - secure by default (empty = blocked)
       # Set to ["*"] for development or specific origins for production

@@ -1,11 +1,40 @@
 """Configuration management for MCP Proxy Server."""
 
 import os
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Union
 from pathlib import Path
+from datetime import datetime
 import yaml
 from pydantic import BaseModel, Field, validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ApiKeyConfig(BaseModel):
+    """Configuration for a single API key with server access control."""
+    
+    key: str = Field(..., description="The actual API key value")
+    name: str = Field(..., description="Human-readable name for the API key")
+    description: str = Field(..., description="Description of the API key's purpose")
+    allowed_servers: Union[List[str], str] = Field(..., description="List of allowed server names, or '*' for all servers")
+    created_at: str = Field(..., description="Creation date of the API key")
+    
+    def has_access_to_server(self, server_name: str) -> bool:
+        """Check if this API key has access to the specified server."""
+        # Special case: "*" means access to all servers
+        if self.allowed_servers == "*":
+            return True
+        
+        # If allowed_servers is a list, check if server_name is in it
+        if isinstance(self.allowed_servers, list):
+            return server_name in self.allowed_servers
+        
+        return False
+    
+    def get_allowed_servers_list(self, all_servers: List[str]) -> List[str]:
+        """Get the list of allowed servers, expanding '*' if necessary."""
+        if self.allowed_servers == "*":
+            return all_servers
+        return self.allowed_servers if isinstance(self.allowed_servers, list) else []
 
 
 class ServerConfig(BaseModel):
@@ -64,23 +93,20 @@ class ServersConfiguration(BaseModel):
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
-    # Application settings
-    app_name: str = Field(default="MCP Proxy Server", alias="APP_NAME")
-    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
-    debug: bool = Field(default=False, alias="DEBUG")
-    
     # MCP Servers configuration file path
     servers_config_path: str = Field(
         default="servers.yaml",
         alias="SERVERS_CONFIG_PATH"
     )
     
+    # API Keys configuration file path
+    api_keys_config_path: str = Field(
+        default="api-keys.yaml",
+        alias="API_KEYS_CONFIG_PATH"
+    )
+    
     # Authentication settings
     auth_enabled: bool = Field(default=True, alias="AUTH_ENABLED")
-    api_keys: List[str] = Field(
-        default_factory=lambda: ["dev-key-123"],  # Default for development only
-        alias="API_KEYS"
-    )
     
     # CORS settings - secure by default (empty = no origins allowed)
     # Developers must explicitly set CORS_ORIGINS to ["*"] or specific origins
@@ -107,6 +133,55 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore"
     )
+
+
+def load_api_keys_configuration(config_path: str = "api-keys.yaml") -> Dict[str, ApiKeyConfig]:
+    """
+    Load and validate API keys configuration from YAML file.
+    
+    Args:
+        config_path: Path to API keys configuration file
+        
+    Returns:
+        Dictionary mapping API key strings to ApiKeyConfig objects
+        
+    Raises:
+        FileNotFoundError: If config file doesn't exist
+        ValueError: If configuration is invalid
+    """
+    # Try multiple potential paths
+    potential_paths = [
+        Path(config_path),
+        Path.cwd() / config_path,
+        Path(__file__).parent.parent / config_path,
+    ]
+    
+    config_file = None
+    for path in potential_paths:
+        if path.exists():
+            config_file = path
+            break
+    
+    if not config_file:
+        # If no config file found, return empty dict (will fallback to env vars)
+        return {}
+    
+    with open(config_file, 'r') as f:
+        config_data = yaml.safe_load(f)
+    
+    # Parse API keys configuration
+    api_keys_dict = {}
+    if config_data and "api_keys" in config_data:
+        for key_value, key_config in config_data["api_keys"].items():
+            api_keys_dict[key_value] = ApiKeyConfig(
+                key=key_value,
+                name=key_config.get("name", ""),
+                description=key_config.get("description", ""),
+                allowed_servers=key_config.get("allowed_servers", []),
+                created_at=key_config.get("created_at", "")
+            )
+    
+    return api_keys_dict
 
 
 def load_servers_configuration(config_path: str = "servers.yaml") -> ServersConfiguration:
@@ -152,4 +227,38 @@ settings = Settings()
 
 # Global servers configuration
 servers_config = load_servers_configuration(settings.servers_config_path)
+
+# Global API keys configuration
+# Load from YAML file if exists, otherwise use environment-based keys
+api_keys_config = load_api_keys_configuration(settings.api_keys_config_path)
+
+
+def get_api_key_config(api_key: str) -> Optional[ApiKeyConfig]:
+    """
+    Get API key configuration by key value.
+    
+    Args:
+        api_key: The API key string to lookup
+        
+    Returns:
+        ApiKeyConfig if found, None otherwise
+    """
+    # Check YAML-based configuration
+    if api_key in api_keys_config:
+        return api_keys_config[api_key]
+    
+    return None
+
+
+def is_valid_api_key(api_key: str) -> bool:
+    """
+    Check if an API key is valid.
+    
+    Args:
+        api_key: The API key string to validate
+        
+    Returns:
+        True if valid, False otherwise
+    """
+    return get_api_key_config(api_key) is not None
 

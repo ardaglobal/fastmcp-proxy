@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from app.mcp_client import MCPClientManager, get_mcp_client
 from app.auth import verify_api_key
+from app.config import ApiKeyConfig
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ class BatchToolCallRequest(BaseModel):
 async def list_tools(
     server_name: str | None = None,
     mcp_client: MCPClientManager = Depends(get_mcp_client),
-    api_key: str = Depends(verify_api_key)
+    api_key_config: ApiKeyConfig = Depends(verify_api_key)
 ) -> Dict[str, Any]:
     """
     List all available tools from the MCP server.
@@ -49,22 +50,41 @@ async def list_tools(
     Args:
         server_name: Optional MCP server name (uses default if not specified)
         mcp_client: MCP client manager instance
-        api_key: Validated API key from header
+        api_key_config: API key configuration from verify_api_key
         
     Returns:
         List of available tools with their schemas
         
     Raises:
-        HTTPException: If listing tools fails
+        HTTPException: If listing tools fails or access is denied
     """
     try:
+        # Resolve actual server name
+        actual_server_name = server_name or mcp_client._get_server_config(server_name).name
+        
+        # Validate server access
+        if not api_key_config.has_access_to_server(actual_server_name):
+            from app.config import servers_config
+            all_server_names = [s.name for s in servers_config.servers]
+            allowed = api_key_config.get_allowed_servers_list(all_server_names)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied. API key '{api_key_config.name}' does not have access to server '{actual_server_name}'",
+                headers={
+                    "X-Allowed-Servers": ",".join(allowed),
+                    "X-Requested-Server": actual_server_name
+                }
+            )
+        
         tools = await mcp_client.list_tools(server_name)
         return {
             "success": True,
-            "server_name": server_name or mcp_client._get_server_config(server_name).name,
+            "server_name": actual_server_name,
             "count": len(tools),
             "tools": tools
         }
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -82,7 +102,7 @@ async def list_tools(
 async def call_tool(
     request: ToolCallRequest,
     mcp_client: MCPClientManager = Depends(get_mcp_client),
-    api_key: str = Depends(verify_api_key)
+    api_key_config: ApiKeyConfig = Depends(verify_api_key)
 ) -> ToolCallResponse:
     """
     Call a specific tool on the MCP server.
@@ -90,19 +110,33 @@ async def call_tool(
     Args:
         request: Tool call request with tool name, arguments, and optional server name
         mcp_client: MCP client manager instance
-        api_key: Validated API key from header
+        api_key_config: API key configuration from verify_api_key
         
     Returns:
         Tool execution result
         
     Raises:
-        HTTPException: If tool call fails
+        HTTPException: If tool call fails or access is denied
     """
     try:
         server_name = request.server_name
         actual_server = server_name or mcp_client._get_server_config(server_name).name
         
-        logger.info(f"Calling tool '{request.tool_name}' on server '{actual_server}'")
+        # Validate server access
+        if not api_key_config.has_access_to_server(actual_server):
+            from app.config import servers_config
+            all_server_names = [s.name for s in servers_config.servers]
+            allowed = api_key_config.get_allowed_servers_list(all_server_names)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied. API key '{api_key_config.name}' does not have access to server '{actual_server}'",
+                headers={
+                    "X-Allowed-Servers": ",".join(allowed),
+                    "X-Requested-Server": actual_server
+                }
+            )
+        
+        logger.info(f"Calling tool '{request.tool_name}' on server '{actual_server}' (API key: {api_key_config.name})")
         result = await mcp_client.call_tool(request.tool_name, request.arguments, server_name)
         
         return ToolCallResponse(
@@ -112,6 +146,8 @@ async def call_tool(
             result=result
         )
         
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -129,7 +165,7 @@ async def call_tool(
 async def batch_call_tools(
     request: BatchToolCallRequest,
     mcp_client: MCPClientManager = Depends(get_mcp_client),
-    api_key: str = Depends(verify_api_key)
+    api_key_config: ApiKeyConfig = Depends(verify_api_key)
 ) -> Dict[str, Any]:
     """
     Execute multiple tool calls in sequence.
@@ -137,7 +173,7 @@ async def batch_call_tools(
     Args:
         request: Batch request with multiple tool calls and optional server name
         mcp_client: MCP client manager instance
-        api_key: Validated API key from header
+        api_key_config: API key configuration from verify_api_key
         
     Returns:
         Results for all tool calls
@@ -149,6 +185,19 @@ async def batch_call_tools(
             # Use call-specific server_name, or fallback to batch request server_name
             server_name = call.server_name or request.server_name
             actual_server = server_name or mcp_client._get_server_config(server_name).name
+            
+            # Validate server access for each call
+            if not api_key_config.has_access_to_server(actual_server):
+                from app.config import servers_config
+                all_server_names = [s.name for s in servers_config.servers]
+                allowed = api_key_config.get_allowed_servers_list(all_server_names)
+                results.append({
+                    "success": False,
+                    "tool_name": call.tool_name,
+                    "server_name": actual_server,
+                    "error": f"Access denied. API key '{api_key_config.name}' does not have access to server '{actual_server}'"
+                })
+                continue
             
             result = await mcp_client.call_tool(call.tool_name, call.arguments, server_name)
             results.append({

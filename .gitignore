@@ -31,6 +31,9 @@ ENV/
 .env.local
 .env.*.local
 
+# API Keys Configuration (sensitive)
+api-keys.yaml
+
 # IDE
 .vscode/
 .idea/
