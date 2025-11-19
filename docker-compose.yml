@@ -10,10 +10,16 @@ services:
       # Mount servers config file - path can be customized via SERVERS_CONFIG_FILE env var
       # Updates to the config file will be reflected without rebuilding the container
       - ${SERVERS_CONFIG_FILE:-./servers.yaml}:/app/${SERVERS_CONFIG_PATH:-servers.yaml}:ro
+      # Mount API keys config file
+      - ${API_KEYS_CONFIG_FILE:-./api-keys.yaml}:/app/${API_KEYS_CONFIG_PATH:-api-keys.yaml}:ro
     environment:
       # Server configuration
       # Path inside container where servers config file is located
       - SERVERS_CONFIG_PATH=${SERVERS_CONFIG_PATH:-servers.yaml}
+      
+      # API Keys configuration
+      # Path inside container where API keys config file is located
+      - API_KEYS_CONFIG_PATH=${API_KEYS_CONFIG_PATH:-api-keys.yaml}
       
       # Authentication - set AUTH_ENABLED=false in host env to disable for development
       - AUTH_ENABLED=${AUTH_ENABLED:-false}
