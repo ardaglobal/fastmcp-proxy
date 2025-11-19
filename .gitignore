@@ -63,5 +63,3 @@ dmypy.json
 
 #Ignore cursor AI rules
 .cursor/rules/codacy.mdc
-
-api-keys.yaml
