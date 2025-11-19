@@ -21,8 +21,8 @@ async def health_check() -> Dict[str, Any]:
     """
     return {
         "status": "healthy",
-        "service": settings.app_name,
-        "version": settings.app_version
+        "service": "MCP Proxy Server",
+        "version": "0.1.0"
     }
 
 
