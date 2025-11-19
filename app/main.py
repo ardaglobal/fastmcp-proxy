@@ -42,7 +42,14 @@ async def lifespan(app: FastAPI):
             logger.info(f"Authentication enabled with {yaml_keys_count} API key(s) from YAML configuration")
             # Log key names (not the actual keys!)
             for key_config in api_keys_config.values():
-                server_access = key_config.allowed_servers if isinstance(key_config.allowed_servers, str) else f"{len(key_config.allowed_servers)} server(s)"
+                if key_config.disallowed_servers is not None:
+                    server_access = f"all servers except {len(key_config.disallowed_servers)} blocked"
+                elif key_config.allowed_servers == "*":
+                    server_access = "all servers"
+                elif isinstance(key_config.allowed_servers, list):
+                    server_access = f"{len(key_config.allowed_servers)} server(s)"
+                else:
+                    server_access = "unknown"
                 logger.info(f"  - {key_config.name}: access to {server_access}")
         else:
             logger.warning("⚠️  No API keys configured - authentication will fail for all requests ⚠️")

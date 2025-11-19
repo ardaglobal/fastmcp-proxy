@@ -15,25 +15,53 @@ class ApiKeyConfig(BaseModel):
     key: str = Field(..., description="The actual API key value")
     name: str = Field(..., description="Human-readable name for the API key")
     description: str = Field(..., description="Description of the API key's purpose")
-    allowed_servers: Union[List[str], str] = Field(..., description="List of allowed server names, or '*' for all servers")
+    allowed_servers: Optional[Union[List[str], str]] = Field(
+        default=None, 
+        description="List of allowed server names, or '*' for all servers (mutually exclusive with disallowed_servers)"
+    )
+    disallowed_servers: Optional[List[str]] = Field(
+        default=None,
+        description="List of servers to block access to - grants access to all other servers (mutually exclusive with allowed_servers)"
+    )
     created_at: str = Field(..., description="Creation date of the API key")
+    
+    @validator('disallowed_servers')
+    def validate_exclusive_access_control(cls, disallowed, values):
+        """Ensure only one of allowed_servers or disallowed_servers is set."""
+        allowed = values.get('allowed_servers')
+        if allowed is not None and disallowed is not None:
+            raise ValueError("Cannot specify both 'allowed_servers' and 'disallowed_servers' - use only one")
+        if allowed is None and disallowed is None:
+            raise ValueError("Must specify either 'allowed_servers' or 'disallowed_servers'")
+        return disallowed
     
     def has_access_to_server(self, server_name: str) -> bool:
         """Check if this API key has access to the specified server."""
-        # Special case: "*" means access to all servers
+        # If using disallowed_servers, grant access to all servers EXCEPT those in the list
+        if self.disallowed_servers is not None:
+            return server_name not in self.disallowed_servers
+        
+        # If using allowed_servers with "*", grant access to all servers
         if self.allowed_servers == "*":
             return True
         
-        # If allowed_servers is a list, check if server_name is in it
+        # If using allowed_servers as a list, check if server_name is in it
         if isinstance(self.allowed_servers, list):
             return server_name in self.allowed_servers
         
         return False
     
     def get_allowed_servers_list(self, all_servers: List[str]) -> List[str]:
-        """Get the list of allowed servers, expanding '*' if necessary."""
+        """Get the list of allowed servers, expanding '*' or disallowed_servers if necessary."""
+        # If using disallowed_servers, return all servers except those disallowed
+        if self.disallowed_servers is not None:
+            return [s for s in all_servers if s not in self.disallowed_servers]
+        
+        # If using allowed_servers with "*", return all servers
         if self.allowed_servers == "*":
             return all_servers
+        
+        # If using allowed_servers as a list, return it
         return self.allowed_servers if isinstance(self.allowed_servers, list) else []
 
 
@@ -177,7 +205,8 @@ def load_api_keys_configuration(config_path: str = "api-keys.yaml") -> Dict[str,
                 key=key_value,
                 name=key_config.get("name", ""),
                 description=key_config.get("description", ""),
-                allowed_servers=key_config.get("allowed_servers", []),
+                allowed_servers=key_config.get("allowed_servers"),
+                disallowed_servers=key_config.get("disallowed_servers"),
                 created_at=key_config.get("created_at", "")
             )
     

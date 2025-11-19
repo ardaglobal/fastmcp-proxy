@@ -102,13 +102,31 @@ default_server: server-name
 ```yaml
 api_keys:
   # The key name is the actual API key value (e.g., ardamcp_550e8400-...)
+  
+  # Approach 1: Whitelist specific servers (allowed_servers)
   your-api-key-here:
     name: "human-readable-name"
     description: "Purpose of this key"
     allowed_servers:
       - server-name-1
       - server-name-2
-    # Or use "*" for full access to all servers
+    created_at: "2025-01-15"
+  
+  # Approach 2: Wildcard access to all servers
+  admin-key:
+    name: "admin-key"
+    description: "Full access to all servers"
+    allowed_servers: "*"
+    created_at: "2025-01-15"
+  
+  # Approach 3: Blacklist specific servers (disallowed_servers)
+  # Grants access to all servers EXCEPT those listed
+  restricted-key:
+    name: "restricted-key"
+    description: "Access to all servers except production"
+    disallowed_servers:
+      - production-server
+      - sensitive-server
     created_at: "2025-01-15"
 ```
 
@@ -116,7 +134,10 @@ api_keys:
 - `api-keys.yaml` is git-ignored to prevent committing sensitive keys
 - Use `api-keys.yaml.example` as a template
 - Generate new API keys with `make generate-api-key`
-- Each API key can be scoped to specific servers or granted full access with `"*"`
+- Each key uses EITHER `allowed_servers` OR `disallowed_servers` (not both):
+  - `allowed_servers`: Whitelist approach - only listed servers are accessible
+  - `disallowed_servers`: Blacklist approach - all servers except listed ones are accessible
+- Use `"*"` with `allowed_servers` for full access to all servers
 
 ## API Patterns
 
@@ -124,9 +145,11 @@ api_keys:
 All `/api/v1/*` endpoints require `X-API-Key` header unless `AUTH_ENABLED=false`
 
 **API Key Authorization**:
-- Each API key in `api-keys.yaml` can be restricted to specific servers
-- Requests are validated against the key's `allowed_servers` configuration
+- Each API key in `api-keys.yaml` can be restricted to specific servers using two approaches:
+  - **Whitelist** (`allowed_servers`): Explicitly list which servers the key can access
+  - **Blacklist** (`disallowed_servers`): Block access to specific servers, allow all others
 - Keys with `allowed_servers: "*"` have access to all servers
+- Requests are validated against the key's access configuration
 - Attempting to access an unauthorized server returns a 403 Forbidden error
 
 ### Server Targeting
