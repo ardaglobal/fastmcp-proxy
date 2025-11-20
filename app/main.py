@@ -29,7 +29,6 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting MCP Proxy Server...")
     logger.info(f"Configured servers: {[s.name for s in servers_config.servers]}")
-    logger.info(f"Default server: {servers_config.default_server}")
     
     # Log authentication status
     if not settings.auth_enabled:
@@ -125,7 +124,6 @@ async def root():
         "docs": "/docs",
         "health": "/health",
         "auth_enabled": settings.auth_enabled,
-        "default_server": servers_config.default_server,
         "configured_servers": [
             {
                 "name": server.name,

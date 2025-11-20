@@ -149,7 +149,6 @@ async def _check_all_servers(mcp_client: MCPClientManager) -> Dict[str, Any]:
     
     return {
         "status": "healthy",
-        "default_server": servers_config.default_server,
         "servers_checked": len(server_statuses),
         "servers": server_statuses
     }

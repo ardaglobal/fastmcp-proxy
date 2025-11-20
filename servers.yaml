@@ -29,6 +29,3 @@ servers:
     description: Internal Arda Global Code server
     timeout: 30.0
     enabled: true
-
-# Default server to use when no server_name is specified in requests
-default_server: ardaglobal-arda-api-dev

@@ -95,8 +95,9 @@ servers:
     description: Human-readable description
     enabled: true/false
     timeout: 30.0
-default_server: server-name
 ```
+
+**Note:** There is no default server concept. All tool calls must specify the target server explicitly.
 
 ### api-keys.yaml Structure
 ```yaml
@@ -153,10 +154,12 @@ All `/api/v1/*` endpoints require `X-API-Key` header unless `AUTH_ENABLED=false`
 - Attempting to access an unauthorized server returns a 403 Forbidden error
 
 ### Server Targeting
-API requests can specify target server via:
-- Request body: `"server_name": "target-server"`
-- Query parameter: `?server_name=target-server`
-- Fallback to default server if not specified
+API requests must specify the target server explicitly:
+- **Tool calls** (POST `/api/v1/tools/call`): `server_name` is required in request body
+- **Batch tool calls** (POST `/api/v1/tools/batch`): Each call must include `server_name`
+- **Tool listing** (GET `/api/v1/tools/list`):
+  - If `server_name` query parameter provided: Returns tools from that specific server
+  - If `server_name` omitted: Returns tools from ALL servers accessible to the API key, grouped by server
 
 ### Error Handling
 - Global exception handler provides detailed errors when `LOG_LEVEL=DEBUG`

@@ -64,40 +64,44 @@ async def verify_server_access(
     Verify that the API key has access to the requested server.
     
     Args:
-        server_name: Name of the server to access (None = default server)
+        server_name: Name of the server to access (required)
         api_key_config: API key configuration from verify_api_key
         
     Returns:
-        The actual server name (resolves default if None provided)
+        The actual server name
         
     Raises:
-        HTTPException: If API key doesn't have access to the server
+        HTTPException: If server_name is None or API key doesn't have access to the server
     """
-    # Resolve server name (use default if None)
-    actual_server_name = server_name or servers_config.default_server
+    # Require explicit server_name
+    if server_name is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="server_name is required"
+        )
     
     # Validate that server exists
-    server = servers_config.get_server(actual_server_name)
+    server = servers_config.get_server(server_name)
     if not server:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Server '{actual_server_name}' not found in configuration"
+            detail=f"Server '{server_name}' not found in configuration"
         )
     
     # Check if API key has access to this server
-    if not api_key_config.has_access_to_server(actual_server_name):
+    if not api_key_config.has_access_to_server(server_name):
         # Get list of allowed servers for error message
         all_server_names = [s.name for s in servers_config.servers]
         allowed = api_key_config.get_allowed_servers_list(all_server_names)
         
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Access denied. API key '{api_key_config.name}' does not have access to server '{actual_server_name}'",
+            detail=f"Access denied. API key '{api_key_config.name}' does not have access to server '{server_name}'",
             headers={
                 "X-Allowed-Servers": ",".join(allowed),
-                "X-Requested-Server": actual_server_name
+                "X-Requested-Server": server_name
             }
         )
     
-    return actual_server_name
+    return server_name
 

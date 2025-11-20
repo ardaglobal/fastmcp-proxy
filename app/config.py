@@ -80,7 +80,6 @@ class ServersConfiguration(BaseModel):
     """Configuration for all MCP servers."""
     
     servers: List[ServerConfig] = Field(..., description="List of MCP server configurations")
-    default_server: str = Field(..., description="Default server to use when none specified")
     
     @validator("servers")
     def validate_unique_names(cls, servers):
@@ -89,15 +88,6 @@ class ServersConfiguration(BaseModel):
         if len(names) != len(set(names)):
             raise ValueError("Server names must be unique")
         return servers
-    
-    @validator("default_server")
-    def validate_default_exists(cls, default_server, values):
-        """Ensure default server exists in servers list."""
-        if "servers" in values:
-            server_names = [s.name for s in values["servers"]]
-            if default_server not in server_names:
-                raise ValueError(f"Default server '{default_server}' not found in servers list")
-        return default_server
     
     def get_server(self, name: str) -> Optional[ServerConfig]:
         """Get server configuration by name."""
@@ -109,13 +99,6 @@ class ServersConfiguration(BaseModel):
     def get_enabled_servers(self) -> List[ServerConfig]:
         """Get all enabled servers."""
         return [s for s in self.servers if s.enabled]
-    
-    def get_default_server(self) -> ServerConfig:
-        """Get the default server configuration."""
-        server = self.get_server(self.default_server)
-        if not server:
-            raise ValueError(f"Default server '{self.default_server}' not found")
-        return server
 
 
 class Settings(BaseSettings):

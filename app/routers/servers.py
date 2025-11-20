@@ -99,7 +99,6 @@ async def list_servers(
         
         return {
             "success": True,
-            "default_server": servers_config.default_server,
             "count": len(accessible_servers),
             "servers": accessible_servers
         }
