@@ -60,7 +60,7 @@ This is a **FastAPI-based MCP (Model Context Protocol) proxy server** that acts 
 - **app/config.py** - Pydantic settings and YAML-based server configuration management
 - **app/mcp_client.py** - MCPClientManager singleton for managing connections to multiple MCP servers
 - **app/auth.py** - API key authentication middleware
-- **app/routers/** - API endpoints (health, servers, tools)
+- **app/routers/** - API endpoints (health, servers, tools, prompts)
 
 ### Multi-Server Architecture
 - **servers.yaml** - Configuration for multiple MCP servers with connection settings
@@ -72,8 +72,9 @@ This is a **FastAPI-based MCP (Model Context Protocol) proxy server** that acts 
 - **Authentication** - X-API-Key header validation with scoped server access (can be disabled for development)
 - **CORS Management** - Secure by default (blocks all origins unless explicitly configured)
 - **Health Monitoring** - Endpoint to check proxy and individual MCP server status
-- **Batch Operations** - Execute multiple tool calls in sequence
+- **Batch Operations** - Execute multiple tool/prompt calls in sequence
 - **Auto-reconnection** - MCP clients reconnect automatically on failure
+- **Full MCP Protocol** - Support for tools (actions) and prompts (message templates)
 
 ## Configuration Management
 
@@ -160,6 +161,19 @@ API requests must specify the target server explicitly:
 - **Tool listing** (GET `/api/v1/tools/list`):
   - If `server_name` query parameter provided: Returns tools from that specific server
   - If `server_name` omitted: Returns tools from ALL servers accessible to the API key, grouped by server
+- **Prompt gets** (POST `/api/v1/prompts/get`): `server_name` is required in request body
+- **Batch prompt gets** (POST `/api/v1/prompts/batch`): Each call must include `server_name`
+- **Prompt listing** (GET `/api/v1/prompts/list`):
+  - If `server_name` query parameter provided: Returns prompts from that specific server
+  - If `server_name` omitted: Returns prompts from ALL servers accessible to the API key, grouped by server
+
+### Tools vs Prompts
+- **Tools** (`/api/v1/tools/*`) - Execute actions (search, API calls, computations) and return results
+  - Arguments can be any type (strings, numbers, objects, arrays)
+  - Used for performing operations
+- **Prompts** (`/api/v1/prompts/*`) - Return pre-defined message templates for structuring LLM conversations
+  - Arguments must be strings only (per MCP protocol specification)
+  - Used for generating conversation starters or structured prompts
 
 ### Error Handling
 - Global exception handler provides detailed errors when `LOG_LEVEL=DEBUG`

@@ -291,6 +291,95 @@ class MCPClientManager:
             logger.error(f"Failed to list resources from '{server_name}': {e}")
             raise
     
+    async def list_prompts(self, server_name: str) -> List[Dict[str, Any]]:
+        """
+        List all available prompts from MCP server.
+        
+        Args:
+            server_name: Server to list prompts from (required)
+        
+        Returns:
+            List of prompt definitions
+        """
+        await self.ensure_connected(server_name)
+        client = self.get_client(server_name)
+        
+        try:
+            prompts = await client.list_prompts()
+            return [
+                {
+                    "name": prompt.name,
+                    "description": prompt.description,
+                    "arguments": [
+                        {
+                            "name": arg.name,
+                            "description": arg.description,
+                            "required": arg.required
+                        }
+                        for arg in (prompt.arguments or [])
+                    ]
+                }
+                for prompt in prompts
+            ]
+        except Exception as e:
+            logger.error(f"Failed to list prompts from '{server_name}': {e}")
+            raise
+    
+    async def get_prompt(self, prompt_name: str, arguments: Dict[str, str], server_name: str) -> Any:
+        """
+        Get a prompt from the MCP server.
+        
+        Args:
+            prompt_name: Name of the prompt to get
+            arguments: Prompt arguments (must be string values)
+            server_name: Server to get prompt from (required)
+            
+        Returns:
+            Prompt result with messages and metadata
+        """
+        await self.ensure_connected(server_name)
+        client = self.get_client(server_name)
+        
+        try:
+            logger.info(f"Getting prompt '{prompt_name}' on server '{server_name}' with arguments: {arguments}")
+            result = await client.get_prompt(prompt_name, arguments)
+            
+            # Extract messages from the result
+            messages = []
+            if hasattr(result, 'messages') and result.messages:
+                for msg in result.messages:
+                    message_dict = {
+                        "role": msg.role
+                    }
+                    if hasattr(msg, 'content'):
+                        if hasattr(msg.content, 'type'):
+                            # Single content item
+                            if hasattr(msg.content, 'text'):
+                                message_dict["content"] = msg.content.text
+                            else:
+                                message_dict["content"] = str(msg.content)
+                        else:
+                            # Could be a list or string
+                            if isinstance(msg.content, str):
+                                message_dict["content"] = msg.content
+                            elif isinstance(msg.content, list):
+                                message_dict["content"] = [
+                                    item.text if hasattr(item, 'text') else str(item)
+                                    for item in msg.content
+                                ]
+                            else:
+                                message_dict["content"] = str(msg.content)
+                    messages.append(message_dict)
+            
+            return {
+                "description": result.description if hasattr(result, 'description') else None,
+                "messages": messages
+            }
+            
+        except Exception as e:
+            logger.error(f"Get prompt failed on '{server_name}': {e}")
+            raise
+    
     def is_connected(self, server_name: str) -> bool:
         """
         Check if a server is currently connected.

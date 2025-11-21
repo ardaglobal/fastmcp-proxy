@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings, servers_config, api_keys_config
 from app.mcp_client import MCPClientManager
-from app.routers import health, tools, servers
+from app.routers import health, tools, servers, prompts
 
 # Configure logging
 logging.basicConfig(
@@ -112,6 +112,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(tools.router)
 app.include_router(servers.router)
+app.include_router(prompts.router)
 
 
 # Root endpoint
@@ -135,6 +136,7 @@ async def root():
         "endpoints": {
             "servers": "/api/v1/servers/list",
             "tools": "/api/v1/tools/list",
+            "prompts": "/api/v1/prompts/list",
             "health": "/health/mcp"
         }
     }

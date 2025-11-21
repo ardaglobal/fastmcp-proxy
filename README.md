@@ -183,7 +183,7 @@ curl -H "X-API-Key: your-api-key" \
 
 ### Tool Operations
 
-All tool endpoints require authentication via `X-API-Key` header.
+All tool endpoints require authentication via `X-API-Key` header. Tools execute actions and return results.
 
 #### `GET /api/v1/tools/list`
 List all available tools from an MCP server.
@@ -279,6 +279,117 @@ curl -X POST http://localhost:8000/api/v1/tools/batch \
 
 **Note:** Individual calls can override the batch-level `server_name`.
 
+### Prompt Operations
+
+All prompt endpoints require authentication via `X-API-Key` header. Prompts return message templates that can be used to structure conversations with language models.
+
+**Key Difference from Tools:**
+- **Tools** execute actions (search databases, call APIs, process data) and return results
+- **Prompts** return pre-defined message templates with dynamic arguments for conversation structuring
+
+#### `GET /api/v1/prompts/list`
+List all available prompts from an MCP server.
+
+**List prompts from specific server:**
+```bash
+curl -H "X-API-Key: your-api-key" \
+  "http://localhost:8000/api/v1/prompts/list?server_name=arda-insights"
+```
+
+**List prompts from all accessible servers:**
+```bash
+curl -H "X-API-Key: your-api-key" \
+  http://localhost:8000/api/v1/prompts/list
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "server_name": "arda-insights",
+  "count": 3,
+  "prompts": [
+    {
+      "name": "code_review",
+      "description": "Generate a code review prompt",
+      "arguments": [
+        {
+          "name": "language",
+          "description": "Programming language",
+          "required": true
+        },
+        {
+          "name": "focus",
+          "description": "What to focus on",
+          "required": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### `POST /api/v1/prompts/get`
+Get a specific prompt with arguments. Returns rendered message templates.
+
+**Get prompt from specific server:**
+```bash
+curl -X POST http://localhost:8000/api/v1/prompts/get \
+  -H "X-API-Key: your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt_name": "code_review",
+    "server_name": "arda-insights",
+    "arguments": {
+      "language": "rust",
+      "focus": "security"
+    }
+  }'
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "prompt_name": "code_review",
+  "server_name": "arda-insights",
+  "result": {
+    "description": "Code review prompt for Rust with security focus",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please review this Rust code with a focus on security..."
+      }
+    ]
+  }
+}
+```
+
+**Note:** All prompt arguments must be strings (per MCP protocol specification).
+
+#### `POST /api/v1/prompts/batch`
+Execute multiple prompt gets in sequence.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/prompts/batch \
+  -H "X-API-Key: your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "calls": [
+      {
+        "prompt_name": "code_review",
+        "server_name": "arda-insights",
+        "arguments": {"language": "rust"}
+      },
+      {
+        "prompt_name": "debug_guide",
+        "server_name": "arda-insights",
+        "arguments": {"error_type": "panic"}
+      }
+    ]
+  }'
+```
+
 ## Frontend Integration
 
 ### JavaScript/TypeScript Example
@@ -307,6 +418,18 @@ async function listTools(serverName = null) {
   return response.json();
 }
 
+// List available prompts from a server
+async function listPrompts(serverName = null) {
+  const url = serverName 
+    ? `${API_BASE}/api/v1/prompts/list?server_name=${serverName}`
+    : `${API_BASE}/api/v1/prompts/list`;
+  
+  const response = await fetch(url, {
+    headers: { 'X-API-Key': API_KEY }
+  });
+  return response.json();
+}
+
 // Call a tool on a specific server
 async function callTool(toolName, args, serverName = null) {
   const response = await fetch(`${API_BASE}/api/v1/tools/call`, {
@@ -319,6 +442,23 @@ async function callTool(toolName, args, serverName = null) {
       tool_name: toolName,
       arguments: args,
       server_name: serverName  // Optional: uses default if not provided
+    })
+  });
+  return response.json();
+}
+
+// Get a prompt from a specific server
+async function getPrompt(promptName, args, serverName) {
+  const response = await fetch(`${API_BASE}/api/v1/prompts/get`, {
+    method: 'POST',
+    headers: {
+      'X-API-Key': API_KEY,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      prompt_name: promptName,
+      arguments: args,  // Must be string values
+      server_name: serverName
     })
   });
   return response.json();
@@ -343,6 +483,13 @@ const result2 = await callTool('semantic_search', {
   collection_name: 'arda_code_typescript'
 }, 'arda-insights');
 console.log('Result from arda-insights:', result2);
+
+// Get a prompt
+const prompt = await getPrompt('code_review', {
+  language: 'typescript',
+  focus: 'performance'
+}, 'arda-insights');
+console.log('Prompt messages:', prompt.result.messages);
 ```
 
 ## Configuration
@@ -789,7 +936,7 @@ If frontend gets CORS errors:
 
 ## Future Enhancements
 
-- [ ] Resource and Prompt endpoints (full MCP protocol support)
+- [ ] Resource endpoints (read MCP resources)
 - [ ] Dynamic server configuration (add/remove servers via API without restart)
 - [ ] Server load balancing and failover
 - [ ] Server health monitoring with automatic reconnection
