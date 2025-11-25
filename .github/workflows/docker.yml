@@ -2,11 +2,19 @@ name: Build and Push Docker Image
 
 on:
   push:
+    tags:
+      - 'v*'
     branches:
       - main
   pull_request:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build and push'
+        required: true
+        default: 'latest'
 
 env:
   REGISTRY: ghcr.io
@@ -59,6 +67,7 @@ jobs:
             type=semver,pattern={{major}}
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ github.event.inputs.tag }},enable=${{github.event_name == 'workflow_dispatch'}}
 
       # For PRs, build single platform for speed
       # For releases/main, build multi-platform
