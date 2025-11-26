@@ -1,5 +1,6 @@
 """Tool operation endpoints."""
 
+import asyncio
 import logging
 from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -200,68 +201,71 @@ async def batch_call_tools(
     api_key_config: ApiKeyConfig = Depends(verify_api_key)
 ) -> Dict[str, Any]:
     """
-    Execute multiple tool calls in sequence.
-    
+    Execute multiple tool calls in parallel for improved performance.
+
     Args:
         request: Batch request with multiple tool calls (each must specify server_name)
         mcp_client: MCP client manager instance
         api_key_config: API key configuration from verify_api_key
-        
+
     Returns:
         Results for all tool calls
     """
-    results = []
-    
-    for call in request.calls:
+    async def execute_single_call(call: ToolCallRequest) -> Dict[str, Any]:
+        """Execute a single tool call with API key validation and return formatted result."""
         try:
-            # Each call must specify server_name (no fallback to batch request server_name)
+            # Each call must specify server_name (no fallback)
             server_name = call.server_name
-            
+
             if not server_name:
-                results.append({
+                return {
                     "success": False,
                     "tool_name": call.tool_name,
                     "server_name": None,
                     "error": "server_name is required for each tool call"
-                })
-                continue
-            
+                }
+
             # Validate server access for each call
             if not api_key_config.has_access_to_server(server_name):
                 from app.config import servers_config
                 all_server_names = [s.name for s in servers_config.servers]
                 allowed = api_key_config.get_allowed_servers_list(all_server_names)
-                results.append({
+                return {
                     "success": False,
                     "tool_name": call.tool_name,
                     "server_name": server_name,
                     "error": f"Access denied. API key '{api_key_config.name}' does not have access to server '{server_name}'"
-                })
-                continue
-            
+                }
+
             result = await mcp_client.call_tool(call.tool_name, call.arguments, server_name)
-            results.append({
+            return {
                 "success": True,
                 "tool_name": call.tool_name,
                 "server_name": server_name,
                 "result": result
-            })
+            }
         except Exception as e:
             logger.error(f"Batch tool call failed for {call.tool_name}: {e}")
-            results.append({
+            return {
                 "success": False,
                 "tool_name": call.tool_name,
                 "server_name": call.server_name,
                 "error": str(e)
-            })
-    
+            }
+
+    # Execute all tool calls in parallel using asyncio.gather for improved performance
+    results = await asyncio.gather(
+        *[execute_single_call(call) for call in request.calls],
+        return_exceptions=False  # Exceptions are handled within execute_single_call
+    )
+
     successful = sum(1 for r in results if r["success"])
-    
+
     return {
         "success": successful == len(results),
         "total": len(results),
         "successful": successful,
         "failed": len(results) - successful,
-        "results": results
+        "results": list(results)
     }
 

@@ -67,12 +67,13 @@ class ApiKeyConfig(BaseModel):
 
 class ServerConfig(BaseModel):
     """Configuration for a single MCP server."""
-    
+
     name: str = Field(..., description="Unique identifier for the server")
     url: str = Field(..., description="MCP server URL")
     type: str = Field(..., description="Server type (e.g., production, development, staging)")
     description: str = Field(..., description="Human-readable description of the server")
     timeout: float = Field(default=30.0, description="Connection timeout in seconds")
+    tool_timeout: float = Field(default=30.0, description="Per-tool execution timeout in seconds")
     enabled: bool = Field(default=True, description="Whether the server is enabled")
 
 
