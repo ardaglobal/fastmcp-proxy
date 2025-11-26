@@ -90,7 +90,7 @@ curl http://localhost:8000/health
 ```
 
 #### `GET /health/mcp`
-Detailed MCP server connectivity check.
+Detailed MCP server connectivity check with optional RTT (Round-Trip Time) measurement.
 
 **Check all enabled servers:**
 ```bash
@@ -101,6 +101,37 @@ curl http://localhost:8000/health/mcp
 ```bash
 curl "http://localhost:8000/health/mcp?server_name=arda-insights"
 ```
+
+**Measure network latency (RTT):**
+```bash
+# Add measure_rtt=true to diagnose latency between proxy and upstream servers
+curl "http://localhost:8000/health/mcp?measure_rtt=true"
+```
+
+**Response with RTT:**
+```json
+{
+  "status": "healthy",
+  "servers": [
+    {
+      "name": "arda-insights",
+      "status": "healthy",
+      "rtt": {
+        "rtt_ms": 417.93,
+        "rtt_min_ms": 324.33,
+        "rtt_max_ms": 510.80,
+        "samples": 5
+      }
+    }
+  ],
+  "aggregate_rtt": {
+    "avg_rtt_ms": 423.99,
+    "servers_measured": 2
+  }
+}
+```
+
+> **Note:** RTT measurement is optional and isolated to health checks only - it does not affect production tool execution performance.
 
 ### Server Management
 

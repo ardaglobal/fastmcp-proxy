@@ -87,18 +87,29 @@ class MCPClientManager:
     async def _connect_server(self, server_name: str) -> None:
         """
         Connect to a specific server.
-        
+
         Args:
             server_name: Name of the server to connect to
         """
         server = self._get_server_config(server_name)
-        
+
+        # Fast path: check if already connected without acquiring lock
+        # This prevents lock contention under high concurrency
+        if self._connected.get(server_name) and self.clients.get(server_name):
+            return
+
+        # Slow path: acquire lock and double-check before connecting
         async with self._connection_locks[server_name]:
+            # Double-check pattern: another coroutine may have connected while we waited
             if self._connected.get(server_name) and self.clients.get(server_name):
                 return
-            
+
             try:
                 logger.info(f"Connecting to MCP server '{server_name}' at {server.url}")
+                # Note: FastMCP Client manages httpx connection pooling internally.
+                # The underlying httpx client uses keep-alive by default, which reuses
+                # TCP connections and reduces latency. Connection pool size is controlled
+                # by httpx defaults (100 connections, 20 per host).
                 self.clients[server_name] = Client(
                     server.url,
                     timeout=server.timeout
@@ -154,10 +165,15 @@ class MCPClientManager:
     async def ensure_connected(self, server_name: str) -> None:
         """
         Ensure client is connected, reconnect if necessary.
-        
+
+        This method is optimized with a lock-free fast path in _connect_server,
+        so calling it frequently has minimal overhead under normal operation.
+
         Args:
             server_name: Server to ensure connection for (required)
         """
+        # Note: _connect_server implements double-checked locking with a fast path
+        # that avoids lock contention when already connected
         if not self._connected.get(server_name) or not self.clients.get(server_name):
             await self._connect_server(server_name)
     
@@ -230,23 +246,34 @@ class MCPClientManager:
     
     async def call_tool(self, tool_name: str, arguments: Dict[str, Any], server_name: str) -> Any:
         """
-        Call a tool on the MCP server.
-        
+        Call a tool on the MCP server with timeout protection.
+
         Args:
             tool_name: Name of the tool to call
             arguments: Tool arguments
             server_name: Server to call tool on (required)
-            
+
         Returns:
             Tool execution result
+
+        Raises:
+            asyncio.TimeoutError: If tool execution exceeds configured timeout
         """
         await self.ensure_connected(server_name)
         client = self.get_client(server_name)
-        
+        server_config = self._get_server_config(server_name)
+
         try:
-            logger.info(f"Calling tool '{tool_name}' on server '{server_name}' with arguments: {arguments}")
-            result = await client.call_tool(tool_name, arguments)
-            
+            # Use DEBUG level for high-frequency logging to reduce I/O overhead
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug(f"Calling tool '{tool_name}' on server '{server_name}' with arguments: {arguments}")
+
+            # Apply per-tool timeout to prevent hung requests
+            result = await asyncio.wait_for(
+                client.call_tool(tool_name, arguments),
+                timeout=server_config.tool_timeout
+            )
+
             # Extract the actual data from the result
             if hasattr(result, 'content') and result.content:
                 # Return the first content item's text or data
@@ -255,12 +282,15 @@ class MCPClientManager:
                     return {"result": content_item.text}
                 elif hasattr(content_item, 'data'):
                     return {"result": content_item.data}
-            
+
             # Fallback: return the whole result
             return {"result": str(result)}
-            
+
+        except asyncio.TimeoutError:
+            logger.error(f"Tool call '{tool_name}' on '{server_name}' timed out after {server_config.tool_timeout}s")
+            raise
         except Exception as e:
-            logger.error(f"Tool call failed on '{server_name}': {e}")
+            logger.error(f"Tool call '{tool_name}' failed on '{server_name}': {e}")
             raise
     
     async def list_resources(self, server_name: str) -> List[Dict[str, Any]]:
