@@ -29,3 +29,10 @@ servers:
     description: Internal Arda Global Code server
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-fred
+    url: https://ardaglobal-fred.fastmcp.app/mcp
+    type: production
+    description: Economic indicators from US FRED database
+    timeout: 30.0
+    enabled: true
