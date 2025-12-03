@@ -29,3 +29,45 @@ servers:
     description: Internal Arda Global Code server
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-fred
+    url: https://ardaglobal-fred.fastmcp.app/mcp
+    type: production
+    description: Economic indicators from US Federal Reserve database
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-pyth
+    url: https://ardaglobal-pyth.fastmcp.app/mcp
+    type: production
+    description: Real-time price feeds from Pyth Network
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-sec-edgar
+    url: https://ardaglobal-sec-edgar.fastmcp.app/mcp
+    type: production
+    description: SEC Edgar filings
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-perplexity
+    url: https://ardaglobal-perplexity.fastmcp.app/mcp
+    type: production
+    description: Search engine for the web
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-grok
+    url: https://ardaglobal-grok.fastmcp.app/mcp
+    type: production
+    description: Grok AI search engine for twitter analysis
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-knowledge-graph
+    url: https://ardaglobal-knowledge-graph.fastmcp.app/mcp
+    type: production
+    description: Knowledge graphs via infranodus.ai
+    timeout: 30.0
+    enabled: true
