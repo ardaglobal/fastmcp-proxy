@@ -57,3 +57,10 @@ servers:
     description: Search engine for the web
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-grok
+    url: https://ardaglobal-grok.fastmcp.app/mcp
+    type: production
+    description: Grok AI search engine for twitter analysis
+    timeout: 30.0
+    enabled: true
