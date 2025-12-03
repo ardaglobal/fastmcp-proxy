@@ -43,3 +43,10 @@ servers:
     description: Real-time price feeds from Pyth Network
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-sec-edgar
+    url: https://ardaglobal-sec-edgar.fastmcp.app/mcp
+    type: production
+    description: SEC Edgar filings
+    timeout: 30.0
+    enabled: true
