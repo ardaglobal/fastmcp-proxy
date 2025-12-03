@@ -65,8 +65,8 @@ servers:
     timeout: 30.0
     enabled: true
 
-  - name: ardaglobal-knowlege-graph
-    url: https://ardaglobal-knowlege-graph.fastmcp.app/mcp
+  - name: ardaglobal-knowledge-graph
+    url: https://ardaglobal-knowledge-graph.fastmcp.app/mcp
     type: production
     description: Knowledge graphs via infranodus.ai
     timeout: 30.0
