@@ -71,11 +71,13 @@ WARNING: CORS origins not configured - all origins are BLOCKED.
 
 {{- end }}
 
-{{- if and .Values.auth.enabled (has "change-me-api-key-1" .Values.auth.apiKeys) }}
+{{- if and .Values.auth.enabled .Values.auth.apiKeys }}
+{{- if or (hasKey .Values.auth.apiKeys "change-me-api-key-1") (eq (len .Values.auth.apiKeys) 0) }}
 
-SECURITY: Remember to change the default API keys in production!
+SECURITY: Remember to configure API keys in production!
    Update auth.apiKeys in your values file with secure keys.
 
+{{- end }}
 {{- end }}
 
 For more information, visit:
