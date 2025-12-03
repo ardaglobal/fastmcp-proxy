@@ -33,6 +33,13 @@ servers:
   - name: ardaglobal-fred
     url: https://ardaglobal-fred.fastmcp.app/mcp
     type: production
-    description: Economic indicators from US FRED database
+    description: Economic indicators from US Federal Reserve database
+    timeout: 30.0
+    enabled: true
+
+  - name: ardaglobal-pyth
+    url: https://ardaglobal-pyth.fastmcp.app/mcp
+    type: production
+    description: Real-time price feeds from Pyth Network
     timeout: 30.0
     enabled: true
