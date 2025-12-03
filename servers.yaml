@@ -50,3 +50,10 @@ servers:
     description: SEC Edgar filings
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-perplexity
+    url: https://ardaglobal-perplexity.fastmcp.app/mcp
+    type: production
+    description: Search engine for the web
+    timeout: 30.0
+    enabled: true
