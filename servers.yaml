@@ -64,3 +64,10 @@ servers:
     description: Grok AI search engine for twitter analysis
     timeout: 30.0
     enabled: true
+
+  - name: ardaglobal-knowlege-graph
+    url: https://ardaglobal-knowlege-graph.fastmcp.app/mcp
+    type: production
+    description: Knowledge graphs via infranodus.ai
+    timeout: 30.0
+    enabled: true
