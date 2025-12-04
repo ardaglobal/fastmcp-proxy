@@ -10,9 +10,10 @@ keywords:
   - proxy
   - api-gateway
   - fastapi
-home: https://github.com/yourusername/fastmcp-proxy
+home: https://github.com/ardaglobal/fastmcp-proxy
+icon: https://avatars.githubusercontent.com/u/197232891?s=200&v=4
 sources:
-  - https://github.com/yourusername/fastmcp-proxy
+  - https://github.com/ardaglobal/fastmcp-proxy
 maintainers:
-  - name: Your Name
-    email: your.email@example.com
+  - name: Arda Global
+    url: https://github.com/ardaglobal

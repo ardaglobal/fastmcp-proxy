@@ -63,10 +63,24 @@ app:
 auth:
   # Enable/disable authentication
   enabled: true
-  # API keys should be configured via api-keys.yaml mounted as ConfigMap
-  # or using an existing secret
+  # API keys configuration
+  # Each key is a unique identifier, value is the key configuration
+  apiKeys:
+    change-me-api-key-1:
+      name: "Default API Key 1"
+      description: "Change this key in production"
+      allowed_servers:
+        - "*"
+      created_at: "2024-01-01T00:00:00Z"
+    change-me-api-key-2:
+      name: "Default API Key 2"
+      description: "Change this key in production"
+      allowed_servers:
+        - "*"
+      created_at: "2024-01-01T00:00:00Z"
   # Existing secret to use for API keys (optional)
-  # Secret must contain an 'api-keys.yaml' file
+  # Secret must contain an 'api-keys' key with YAML content
+  # If set, this overrides the apiKeys configuration above
   existingSecret: ""
 
 # CORS configuration

@@ -55,7 +55,7 @@ spec:
         - name: AUTH_ENABLED
           value: {{ .Values.auth.enabled | quote }}
         - name: API_KEYS_CONFIG_PATH
-          value: "/app/config/api-keys.yaml"
+          value: "/app/api-keys.yaml"
 
         # CORS settings
         - name: CORS_ORIGINS
@@ -89,7 +89,13 @@ spec:
         volumeMounts:
         # Mount servers configuration
         - name: servers-config
-          mountPath: /app/config
+          mountPath: /app/config/servers.yaml
+          subPath: servers.yaml
+          readOnly: true
+        # Mount API keys configuration
+        - name: api-keys-config
+          mountPath: /app/api-keys.yaml
+          subPath: api-keys
           readOnly: true
         # Writable temp directory for Python
         - name: tmp
@@ -103,6 +109,10 @@ spec:
       - name: servers-config
         configMap:
           name: {{ include "fastmcp-proxy.serversConfigName" . }}
+      # API keys from Secret
+      - name: api-keys-config
+        secret:
+          secretName: {{ include "fastmcp-proxy.apiKeysSecretName" . }}
       # Temporary directory for writable filesystem
       - name: tmp
         emptyDir: {}

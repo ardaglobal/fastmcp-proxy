@@ -104,6 +104,25 @@ Return API keys as JSON array
 {{- end }}
 
 {{/*
+Return API keys as YAML in the expected api-keys.yaml format
+*/}}
+{{- define "fastmcp-proxy.apiKeysYaml" -}}
+api_keys:
+{{- if .Values.auth.apiKeys }}
+  {{- range $key, $config := .Values.auth.apiKeys }}
+  {{ $key }}:
+    name: {{ $config.name | quote }}
+    description: {{ $config.description | quote }}
+    allowed_servers:
+    {{- range $config.allowed_servers }}
+      - {{ . }}
+    {{- end }}
+    created_at: {{ $config.created_at | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Return CORS origins as JSON array
 */}}
 {{- define "fastmcp-proxy.corsOriginsJson" -}}
