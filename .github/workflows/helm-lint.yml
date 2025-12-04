@@ -52,7 +52,10 @@ jobs:
         run: |
           echo "Rendering Helm templates with custom test values..."
           helm template test-release helm/fastmcp-proxy \
-            --set 'auth.apiKeys[0]=test-api-key-123' \
+            --set 'auth.apiKeys.test-key-123.name=Test API Key' \
+            --set 'auth.apiKeys.test-key-123.description=CI Test Key' \
+            --set 'auth.apiKeys.test-key-123.allowed_servers[0]=*' \
+            --set 'auth.apiKeys.test-key-123.created_at=2024-01-01T00:00:00Z' \
             --set 'cors.origins[0]=https://test.example.com' \
             --set 'ingress.enabled=true' \
             --set 'autoscaling.enabled=true' \
