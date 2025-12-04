@@ -66,7 +66,10 @@ jobs:
       - name: Template Helm chart (dry-run validation)
         run: |
           helm template test-release helm/fastmcp-proxy \
-            --set auth.apiKeys[0]=test-api-key-123 \
+            --set auth.apiKeys.test-key.name="Test Key" \
+            --set auth.apiKeys.test-key.description="CI Test" \
+            --set auth.apiKeys.test-key.allowed_servers[0]="*" \
+            --set auth.apiKeys.test-key.created_at="2024-01-01T00:00:00Z" \
             --set cors.origins[0]=https://test.example.com \
             --debug > /dev/null
           echo "✅ Helm template rendering successful"
@@ -117,15 +120,18 @@ jobs:
 
             ### Installation Test (after merge):
             \`\`\`bash
-            # Install from OCI registry
+            # Install from OCI registry with custom API key
             helm install fastmcp-proxy oci://ghcr.io/ardaglobal/helm-charts/fastmcp-proxy \\
               --version ${version} \\
               --namespace fastmcp-proxy \\
               --create-namespace \\
-              --set auth.apiKeys[0]=your-secure-api-key \\
-              --set cors.origins[0]=https://your-app.com
+              --set 'auth.apiKeys.my-key.name=My API Key' \\
+              --set 'auth.apiKeys.my-key.description=Production key' \\
+              --set 'auth.apiKeys.my-key.allowed_servers[0]=*' \\
+              --set 'auth.apiKeys.my-key.created_at=2024-01-01T00:00:00Z' \\
+              --set 'cors.origins[0]=https://your-app.com'
 
-            # Or with custom values file
+            # Or with custom values file (recommended)
             helm install fastmcp-proxy oci://ghcr.io/ardaglobal/helm-charts/fastmcp-proxy \\
               --version ${version} \\
               --namespace fastmcp-proxy \\
@@ -135,9 +141,14 @@ jobs:
 
             ### Using External Secrets:
             \`\`\`bash
-            # Create API keys secret
+            # Create API keys secret (YAML format)
             kubectl create secret generic fastmcp-proxy-api-keys \\
-              --from-literal=api-keys='["key1","key2"]' \\
+              --from-literal=api-keys='api_keys:
+                my-key:
+                  name: "My Key"
+                  description: "Production"
+                  allowed_servers: ["*"]
+                  created_at: "2024-01-01T00:00:00Z"' \\
               --namespace fastmcp-proxy
 
             # Install with existing secret
@@ -173,8 +184,11 @@ jobs:
             echo "  --version ${{ steps.chart_version.outputs.version }} \\"
             echo "  --namespace fastmcp-proxy \\"
             echo "  --create-namespace \\"
-            echo "  --set auth.apiKeys[0]=your-secure-api-key \\"
-            echo "  --set cors.origins[0]=https://your-app.com"
+            echo "  --set 'auth.apiKeys.my-key.name=My Key' \\"
+            echo "  --set 'auth.apiKeys.my-key.description=Production' \\"
+            echo "  --set 'auth.apiKeys.my-key.allowed_servers[0]=*' \\"
+            echo "  --set 'auth.apiKeys.my-key.created_at=2024-01-01T00:00:00Z' \\"
+            echo "  --set 'cors.origins[0]=https://your-app.com'"
             echo "\`\`\`"
             echo ""
             echo "### Health Check"
