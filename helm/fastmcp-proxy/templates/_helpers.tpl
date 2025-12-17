@@ -115,7 +115,7 @@ api_keys:
     description: {{ $config.description | quote }}
     allowed_servers:
     {{- range $config.allowed_servers }}
-      - {{ . }}
+      - {{ . | quote }}
     {{- end }}
     created_at: {{ $config.created_at | quote }}
   {{- end }}
