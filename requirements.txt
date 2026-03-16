@@ -3,7 +3,7 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 
 # FastMCP client (manages its own dependency versions)
-fastmcp==2.4.0
+fastmcp==3.1.1
 
 # Environment and configuration (compatible with fastmcp 2.4.0)
 python-dotenv
